@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>OpenLlama — Local AI</title>
+  <link rel="icon" type="image/png" href="/assets/brand/favicon.png">
+  <link rel="apple-touch-icon" href="/assets/brand/logo.png">
+  <link rel="stylesheet" href="/assets/vendor/hljs-github-dark.min.css" id="hljs-theme-dark">
+  <link rel="stylesheet" href="/assets/vendor/hljs-github.min.css" id="hljs-theme-light" disabled>
+  <link rel="stylesheet" href="/assets/css/app.css">
+</head>
+<body>
+  <div id="app" class="app" data-view="welcome">
+
+    <!-- Mobile top bar -->
+    <header class="mobile-topbar" aria-hidden="true">
+      <button class="icon-btn" id="btn-menu" aria-label="Open menu">
+        <svg data-icon="menu"></svg>
+      </button>
+      <img src="/assets/brand/logo.png" alt="OpenLlama" class="mobile-logo">
+      <button class="icon-btn" id="btn-mobile-new" aria-label="New chat">
+        <svg data-icon="plus"></svg>
+      </button>
+    </header>
+
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <div class="brand">
+          <img src="/assets/brand/logo.png" alt="OpenLlama logo" class="brand-logo">
+          <div class="brand-text">
+            <div class="brand-name">OpenLlama</div>
+            <div class="brand-sub">Local AI</div>
+          </div>
+        </div>
+        <button class="icon-btn sidebar-close" id="btn-sidebar-close" aria-label="Close menu">
+          <svg data-icon="x"></svg>
+        </button>
+      </div>
+
+      <div class="sidebar-body">
+        <button class="btn-new-chat" id="btn-new-chat">
+          <svg data-icon="plus"></svg>
+          <span>New chat</span>
+        </button>
+
+        <div class="search-wrap">
+          <svg data-icon="search" class="search-icon"></svg>
+          <input type="search" id="chat-search" placeholder="Search conversations"
+                 autocomplete="off" spellcheck="false">
+        </div>
+
+        <nav class="chat-list" id="chat-list" aria-label="Conversations">
+          <!-- pinned + recent sections rendered by JS -->
+        </nav>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="model-card" id="model-card" title="Loaded model">
+          <div class="model-status-row">
+            <span class="status-dot" id="status-dot"></span>
+            <span class="status-text" id="status-text">Connecting…</span>
+            <span class="backend-badge" id="backend-badge"></span>
+          </div>
+          <div class="model-name" id="model-name">—</div>
+          <div class="model-meta" id="model-meta"></div>
+        </div>
+        <button class="settings-entry" id="btn-settings">
+          <svg data-icon="settings"></svg>
+          <span>Settings</span>
+        </button>
+      </div>
+    </aside>
+    <div class="sidebar-overlay" id="sidebar-overlay"></div>
+
+    <!-- Main -->
+    <main class="main">
+      <!-- Welcome view -->
+      <section class="view view-welcome" id="view-welcome">
+        <div class="welcome-inner">
+          <img src="/assets/brand/logo.png" alt="" class="welcome-logo">
+          <h1 class="welcome-title">Welcome to OpenLlama</h1>
+          <p class="welcome-sub">Private, local conversations with your own GGUF models.</p>
+
+          <div class="welcome-model-chip" id="welcome-model-chip">
+            <span class="status-dot" id="welcome-status-dot"></span>
+            <span id="welcome-model-text">Loading model…</span>
+          </div>
+
+          <div class="composer composer-welcome" id="composer-welcome">
+            <!-- composer injected by JS -->
+          </div>
+
+          <div class="example-prompts" id="example-prompts">
+            <button class="example-prompt" data-prompt="Explain the difference between quantization formats like Q4_K_M and Q8_0 in plain language.">
+              <svg data-icon="sparkles"></svg>
+              <span>Explain GGUF quantization levels in plain language</span>
+            </button>
+            <button class="example-prompt" data-prompt="Write a Python script that renames all files in a folder by adding today's date as a prefix.">
+              <svg data-icon="code"></svg>
+              <span>Write a Python file-renaming script</span>
+            </button>
+            <button class="example-prompt" data-prompt="Summarize the attached document in five bullet points.">
+              <svg data-icon="file-text"></svg>
+              <span>Summarize a document I attach</span>
+            </button>
+            <button class="example-prompt" data-prompt="Help me draft a polite email declining a meeting invitation and proposing an alternative time.">
+              <svg data-icon="pen"></svg>
+              <span>Draft a polite email declining a meeting</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Chat view -->
+      <section class="view view-chat" id="view-chat">
+        <div class="chat-topbar">
+          <div class="chat-title-wrap">
+            <h1 class="chat-title" id="chat-title" title="Click to rename">New chat</h1>
+          </div>
+          <div class="chat-actions">
+            <button class="icon-btn" id="btn-pin" aria-label="Pin conversation" title="Pin">
+              <svg data-icon="pin"></svg>
+            </button>
+            <button class="icon-btn" id="btn-export" aria-label="Export conversation" title="Export JSON">
+              <svg data-icon="download"></svg>
+            </button>
+            <button class="icon-btn danger" id="btn-delete" aria-label="Delete conversation" title="Delete">
+              <svg data-icon="trash"></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="chat-scroll" id="chat-scroll">
+          <div class="chat-messages" id="chat-messages"></div>
+          <button class="scroll-bottom-btn" id="btn-scroll-bottom" aria-label="Scroll to bottom">
+            <svg data-icon="chevron-down"></svg>
+          </button>
+        </div>
+
+        <div class="composer-dock">
+          <div class="composer composer-chat" id="composer-chat">
+            <!-- composer injected by JS -->
+          </div>
+          <div class="composer-hint">OpenLlama runs fully on your machine. Responses may be inaccurate — verify important information.</div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Settings panel -->
+    <div class="settings-overlay" id="settings-overlay"></div>
+    <aside class="settings-panel" id="settings-panel" aria-hidden="true">
+      <div class="settings-header">
+        <h2>Settings</h2>
+        <button class="icon-btn" id="btn-settings-close" aria-label="Close settings">
+          <svg data-icon="x"></svg>
+        </button>
+      </div>
+      <div class="settings-nav" id="settings-nav">
+        <button class="settings-tab active" data-tab="general">General</button>
+        <button class="settings-tab" data-tab="appearance">Appearance</button>
+        <button class="settings-tab" data-tab="model">Model</button>
+        <button class="settings-tab" data-tab="search">Web Search</button>
+      </div>
+      <div class="settings-body" id="settings-body">
+        <!-- sections rendered by JS -->
+      </div>
+    </aside>
+
+    <!-- Toasts -->
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+  </div>
+
+  <script src="/assets/vendor/marked.min.js"></script>
+  <script src="/assets/vendor/purify.min.js"></script>
+  <script src="/assets/vendor/highlight.min.js"></script>
+  <script src="/assets/js/icons.js"></script>
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/markdown.js"></script>
+  <script src="/assets/js/settings.js"></script>
+  <script src="/assets/js/composer.js"></script>
+  <script src="/assets/js/app.js"></script>
+</body>
+</html>
