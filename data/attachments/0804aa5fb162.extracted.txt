@@ -1,0 +1,2020 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verdant — Smart Greenhouse Monitoring &amp; Control</title>
+<meta name="description" content="Self-hosted greenhouse monitoring & control platform: Web Serial + LocalBase + AI insights.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2310b981'/%3E%3Cpath d='M16 26c0-7 2-12 9-16-1 8-3 13-9 16zm0 0c0-7-2-12-9-16 1 8 3 13 9 16z' fill='%23052e1c'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<style>
+/* ==========================================================================
+   1. Design tokens
+   ========================================================================== */
+:root{
+  --font-ui:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+  --font-mono:'JetBrains Mono','SF Mono',Consolas,monospace;
+  --r-sm:8px; --r-md:12px; --r-lg:16px; --r-xl:20px;
+  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px; --sp-7:32px; --sp-8:40px;
+  --sidebar-w:240px;
+  --topbar-h:60px;
+  --ease:cubic-bezier(.4,0,.2,1);
+  --soil:#38bdf8; --temp:#fb923c; --hum:#818cf8; --light:#facc15;
+  --ok:#10b981; --warn:#f59e0b; --err:#ef4444; --info:#3b82f6; --idle:#94a3b8;
+}
+html[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0a0f0d; --bg-1:#0e1512; --bg-2:#121b17; --bg-3:#18231f; --bg-hover:#1c2823;
+  --border:#1e2b26; --border-2:#2a3a33;
+  --text:#e9f1ed; --text-2:#a2b8ad; --text-3:#64796f;
+  --accent:#34d399; --accent-deep:#10b981; --accent-ink:#052e1c;
+  --accent-soft:rgba(52,211,153,.12); --accent-ring:rgba(52,211,153,.35);
+  --card-shadow:0 1px 2px rgba(0,0,0,.28),0 4px 16px rgba(0,0,0,.22);
+  --card-shadow-lg:0 2px 4px rgba(0,0,0,.35),0 12px 32px rgba(0,0,0,.35);
+  --overlay:rgba(4,8,6,.72);
+  --scroll:#2a3a33;
+}
+html[data-theme="light"]{
+  color-scheme:light;
+  --bg:#f2f6f3; --bg-1:#ffffff; --bg-2:#f7faf8; --bg-3:#edf2ef; --bg-hover:#e7eeea;
+  --border:#dfe8e2; --border-2:#cbd8d0;
+  --text:#16221c; --text-2:#4e6157; --text-3:#87a094;
+  --accent:#0e9f6e; --accent-deep:#0b8258; --accent-ink:#ffffff;
+  --accent-soft:rgba(14,159,110,.10); --accent-ring:rgba(14,159,110,.30);
+  --card-shadow:0 1px 2px rgba(23,42,34,.06),0 4px 14px rgba(23,42,34,.06);
+  --card-shadow-lg:0 2px 4px rgba(23,42,34,.08),0 14px 34px rgba(23,42,34,.12);
+  --overlay:rgba(22,34,28,.42);
+  --scroll:#c3d2c9;
+}
+/* ==========================================================================
+   2. Base
+   ========================================================================== */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{font-size:16px}
+body{
+  font-family:var(--font-ui); background:var(--bg); color:var(--text);
+  line-height:1.5; -webkit-font-smoothing:antialiased; min-height:100vh;
+}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:none}
+a{color:var(--accent);text-decoration:none}
+svg{display:block}
+canvas{max-width:100%!important}
+.charts-grid>*,.sensor-grid>*,.ctrl-grid>*,.ai-grid>*,.settings-grid>*{min-width:0}
+:focus-visible{outline:2px solid var(--accent-ring);outline-offset:2px;border-radius:4px}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:var(--scroll);border-radius:8px;border:2px solid transparent;background-clip:content-box}
+::-webkit-scrollbar-track{background:transparent}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001s!important;transition-duration:.001s!important}
+}
+/* ==========================================================================
+   3. App shell
+   ========================================================================== */
+#app{display:flex;min-height:100vh}
+.sidebar{
+  width:var(--sidebar-w);flex-shrink:0;background:var(--bg-1);
+  border-right:1px solid var(--border);display:flex;flex-direction:column;
+  position:sticky;top:0;height:100vh;overflow-y:auto;z-index:40;
+}
+.brand{display:flex;align-items:center;gap:var(--sp-3);padding:var(--sp-5) var(--sp-5) var(--sp-4)}
+.brand-mark{
+  width:38px;height:38px;border-radius:11px;flex-shrink:0;
+  background:linear-gradient(135deg,var(--accent-deep),#34d399);
+  display:grid;place-items:center;color:var(--accent-ink);
+  box-shadow:0 4px 12px rgba(16,185,129,.35);
+}
+.brand-name{font-weight:800;font-size:15px;letter-spacing:-.02em}
+.brand-sub{font-size:10.5px;color:var(--text-3);font-weight:600;letter-spacing:.09em;text-transform:uppercase}
+.nav{padding:var(--sp-2) var(--sp-3);display:flex;flex-direction:column;gap:2px;flex:1}
+.nav-label{font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--text-3);padding:var(--sp-4) var(--sp-3) var(--sp-2)}
+.nav-item{
+  display:flex;align-items:center;gap:var(--sp-3);padding:9px var(--sp-3);
+  border-radius:var(--r-sm);color:var(--text-2);font-weight:500;font-size:13.5px;
+  transition:background .15s var(--ease),color .15s var(--ease);width:100%;text-align:left;
+}
+.nav-item:hover{background:var(--bg-3);color:var(--text)}
+.nav-item.active{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.nav-item .nav-ico{width:18px;height:18px;flex-shrink:0}
+.sidebar-foot{padding:var(--sp-4) var(--sp-5);border-top:1px solid var(--border);font-size:11px;color:var(--text-3);line-height:1.6}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.topbar{
+  height:var(--topbar-h);display:flex;align-items:center;gap:var(--sp-4);
+  padding:0 var(--sp-6);border-bottom:1px solid var(--border);background:var(--bg-1);
+  position:sticky;top:0;z-index:30;
+}
+.topbar-title{font-size:15px;font-weight:700;letter-spacing:-.01em;margin-right:auto;white-space:nowrap}
+.topbar-title span{color:var(--text-3);font-weight:500}
+.pills{display:flex;align-items:center;gap:var(--sp-2);flex-wrap:wrap}
+.pill{
+  display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;
+  padding:4px 10px;border-radius:999px;border:1px solid var(--border);background:var(--bg-2);
+  color:var(--text-2);white-space:nowrap;transition:border-color .2s,color .2s;
+}
+.pill .dot{width:7px;height:7px;border-radius:50%;background:var(--idle);flex-shrink:0}
+.pill.ok{color:var(--ok);border-color:rgba(16,185,129,.35);background:rgba(16,185,129,.08)}
+.pill.ok .dot{background:var(--ok);animation:pulse 2.2s infinite}
+.pill.warn{color:var(--warn);border-color:rgba(245,158,11,.4);background:rgba(245,158,11,.08)}
+.pill.warn .dot{background:var(--warn)}
+.pill.err{color:var(--err);border-color:rgba(239,68,68,.4);background:rgba(239,68,68,.08)}
+.pill.err .dot{background:var(--err);animation:pulse 1.6s infinite}
+.pill.idle .dot{background:var(--idle)}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(16,185,129,.4)}55%{box-shadow:0 0 0 5px rgba(16,185,129,0)}}
+.icon-btn{
+  width:36px;height:36px;border-radius:var(--r-sm);display:grid;place-items:center;
+  color:var(--text-2);border:1px solid var(--border);background:var(--bg-2);
+  transition:all .15s var(--ease);flex-shrink:0;
+}
+.icon-btn:hover{background:var(--bg-3);color:var(--text)}
+.icon-btn svg{width:17px;height:17px}
+.content{padding:var(--sp-6);display:flex;flex-direction:column;gap:var(--sp-6);max-width:1440px;width:100%;margin:0 auto}
+.view{display:none;flex-direction:column;gap:var(--sp-6)}
+.view.active{display:flex;animation:fadeUp .28s var(--ease)}
+@keyframes fadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.view-head{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--sp-4);flex-wrap:wrap}
+.view-head h1{font-size:clamp(18px,2.4vw,22px);font-weight:800;letter-spacing:-.02em}
+.view-head p{font-size:13px;color:var(--text-2);margin-top:2px;max-width:640px}
+/* ==========================================================================
+   4. Cards & panels
+   ========================================================================== */
+.card{
+  background:var(--bg-1);border:1px solid var(--border);border-radius:var(--r-lg);
+  box-shadow:var(--card-shadow);padding:var(--sp-5);
+}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);margin-bottom:var(--sp-4);flex-wrap:wrap}
+.card-head h2{font-size:14px;font-weight:700;letter-spacing:-.01em;display:flex;align-items:center;gap:var(--sp-2)}
+.card-head h2 svg{width:16px;height:16px;color:var(--text-3)}
+.card-head .sub{font-size:12px;color:var(--text-3);font-weight:500}
+/* Sensor cards */
+.sensor-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--sp-4)}
+.sensor-card{
+  background:var(--bg-1);border:1px solid var(--border);border-radius:var(--r-lg);
+  box-shadow:var(--card-shadow);padding:var(--sp-5);position:relative;overflow:hidden;
+  transition:transform .2s var(--ease),border-color .2s var(--ease);
+}
+.sensor-card:hover{transform:translateY(-2px);border-color:var(--border-2)}
+.sensor-card::before{content:"";position:absolute;inset:0 0 auto 0;height:3px;background:var(--sc,var(--accent));opacity:.9}
+.sensor-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:var(--sp-3)}
+.sensor-ico{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--sc-soft);color:var(--sc)}
+.sensor-ico svg{width:18px;height:18px}
+.sensor-status{font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:3px 9px;border-radius:999px;background:var(--ss-bg,var(--bg-3));color:var(--ss-fg,var(--text-2))}
+.sensor-value{font-family:var(--font-mono);font-size:clamp(26px,3vw,32px);font-weight:600;letter-spacing:-.03em;line-height:1.1;font-variant-numeric:tabular-nums}
+.sensor-value .unit{font-size:14px;font-weight:500;color:var(--text-3);margin-left:4px;font-family:var(--font-ui)}
+.sensor-meta{display:flex;align-items:center;justify-content:space-between;margin-top:var(--sp-2);gap:var(--sp-2)}
+.trend{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.trend svg{width:13px;height:13px}
+.trend.up{color:var(--warn)} .trend.down{color:var(--info)} .trend.flat{color:var(--text-3)}
+.updated{font-size:11px;color:var(--text-3);white-space:nowrap}
+.sensor-spark{margin-top:var(--sp-3);height:34px;opacity:.9}
+/* Charts */
+.charts-grid{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-4)}
+.chart-card{background:var(--bg-1);border:1px solid var(--border);border-radius:var(--r-lg);box-shadow:var(--card-shadow);padding:var(--sp-5)}
+.chart-card .chart-wrap{position:relative;height:210px}
+.chart-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:var(--sp-3)}
+.chart-title{font-size:13px;font-weight:700;display:flex;align-items:center;gap:8px}
+.chart-title .legend-dot{width:9px;height:9px;border-radius:3px;background:var(--sc)}
+.chart-now{font-family:var(--font-mono);font-size:13px;font-weight:600;color:var(--sc);font-variant-numeric:tabular-nums}
+.seg{display:inline-flex;background:var(--bg-3);border-radius:999px;padding:3px;gap:2px;border:1px solid var(--border)}
+.seg button{font-size:11.5px;font-weight:600;color:var(--text-2);padding:4px 11px;border-radius:999px;transition:all .15s var(--ease)}
+.seg button:hover{color:var(--text)}
+.seg button.active{background:var(--bg-1);color:var(--accent);box-shadow:var(--card-shadow)}
+/* Status list rows */
+.status-list{display:flex;flex-direction:column}
+.status-row{display:flex;align-items:center;gap:var(--sp-3);padding:10px 0;border-bottom:1px solid var(--border)}
+.status-row:last-child{border-bottom:none}
+.status-row .s-ico{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:var(--bg-3);color:var(--text-2);flex-shrink:0}
+.status-row .s-ico svg{width:15px;height:15px}
+.status-row .s-name{font-size:13px;font-weight:600}
+.status-row .s-desc{font-size:11.5px;color:var(--text-3)}
+.status-row .s-main{min-width:0;flex:1}
+.status-row .s-val{margin-left:auto;font-size:12px;font-weight:600;color:var(--text-2);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.mini-bar{width:64px;height:5px;border-radius:3px;background:var(--bg-3);overflow:hidden;margin-left:8px;vertical-align:middle;display:inline-block}
+.mini-bar i{display:block;height:100%;background:var(--light);border-radius:3px;transition:width .3s var(--ease)}
+/* ==========================================================================
+   5. Buttons, inputs, forms
+   ========================================================================== */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  font-size:13px;font-weight:600;padding:8px 14px;border-radius:var(--r-sm);
+  border:1px solid var(--border-2);background:var(--bg-3);color:var(--text);
+  transition:all .15s var(--ease);white-space:nowrap;
+}
+.btn:hover{background:var(--bg-hover);border-color:var(--text-3)}
+.btn:active{transform:translateY(1px)}
+.btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.btn svg{width:15px;height:15px}
+.btn.primary{background:var(--accent-deep);border-color:var(--accent-deep);color:var(--accent-ink)}
+.btn.primary:hover{background:var(--accent);border-color:var(--accent)}
+html[data-theme="dark"] .btn.primary{background:var(--accent-deep);color:#fff}
+html[data-theme="dark"] .btn.primary:hover{background:var(--accent);color:var(--accent-ink)}
+.btn.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+.btn.ok:hover{filter:brightness(1.08)}
+.btn.danger{background:transparent;border-color:rgba(239,68,68,.45);color:var(--err)}
+.btn.danger:hover{background:rgba(239,68,68,.1)}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--text-2)}
+.btn.ghost:hover{background:var(--bg-3);color:var(--text)}
+.btn.sm{font-size:12px;padding:5px 10px}
+.btn.lg{font-size:14px;padding:11px 18px}
+.btn.block{width:100%}
+.field{display:flex;flex-direction:column;gap:6px;margin-bottom:var(--sp-4)}
+.field label{font-size:12px;font-weight:600;color:var(--text-2)}
+.field .hint{font-size:11px;color:var(--text-3);line-height:1.5}
+.input,select.input,textarea.input{
+  width:100%;background:var(--bg-2);border:1px solid var(--border-2);border-radius:var(--r-sm);
+  padding:9px 12px;font-size:13.5px;transition:border-color .15s,box-shadow .15s;
+}
+.input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.input::placeholder{color:var(--text-3)}
+.input.mono{font-family:var(--font-mono);font-size:12.5px}
+select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2387a094' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;padding-right:30px}
+.form-row{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-4)}
+.switch{position:relative;display:inline-flex;align-items:center;cursor:pointer;flex-shrink:0}
+.switch input{position:absolute;opacity:0;width:0;height:0}
+.switch .track{width:38px;height:22px;border-radius:999px;background:var(--bg-3);border:1px solid var(--border-2);transition:background .18s var(--ease);position:relative}
+.switch .track::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--text-2);transition:transform .18s var(--ease),background .18s var(--ease)}
+.switch input:checked + .track{background:var(--accent-deep);border-color:var(--accent-deep)}
+.switch input:checked + .track::after{transform:translateX(16px);background:#fff}
+.switch input:focus-visible + .track{outline:2px solid var(--accent-ring);outline-offset:2px}
+.toggle-line{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);padding:10px 0;border-bottom:1px solid var(--border)}
+.toggle-line:last-child{border-bottom:none}
+.toggle-line .t-name{font-size:13px;font-weight:600}
+.toggle-line .t-desc{font-size:11.5px;color:var(--text-3)}
+input[type="range"].slider{-webkit-appearance:none;appearance:none;width:100%;height:6px;border-radius:4px;background:var(--bg-3);outline:none;border:none;padding:0}
+input[type="range"].slider::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--light);border:3px solid var(--bg-1);box-shadow:var(--card-shadow);cursor:pointer;transition:transform .12s}
+input[type="range"].slider::-webkit-slider-thumb:hover{transform:scale(1.15)}
+input[type="range"].slider::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:var(--light);border:3px solid var(--bg-1);cursor:pointer}
+.callout{display:flex;gap:10px;padding:12px 14px;border-radius:var(--r-md);font-size:12.5px;line-height:1.55;border:1px solid}
+.callout svg{width:16px;height:16px;flex-shrink:0;margin-top:1px}
+.callout.info{background:rgba(59,130,246,.07);border-color:rgba(59,130,246,.3);color:var(--text-2)}
+.callout.warn{background:rgba(245,158,11,.07);border-color:rgba(245,158,11,.35);color:var(--text-2)}
+.callout.ok{background:rgba(16,185,129,.07);border-color:rgba(16,185,129,.3);color:var(--text-2)}
+.callout.err{background:rgba(239,68,68,.07);border-color:rgba(239,68,68,.35);color:var(--text-2)}
+.callout b{color:var(--text)}
+/* ==========================================================================
+   6. Controls & command console
+   ========================================================================== */
+.ctrl-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:var(--sp-5);align-items:start}
+.ctrl-actions{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-4)}
+.ctrl-block{border:1px solid var(--border);border-radius:var(--r-md);padding:var(--sp-4);background:var(--bg-2)}
+.ctrl-block h3{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3);margin-bottom:var(--sp-3);display:flex;align-items:center;gap:8px}
+.ctrl-block h3 svg{width:15px;height:15px}
+.pump-btn.on{background:var(--info);border-color:var(--info);color:#fff}
+.pump-btn.off{background:var(--bg-3)}
+.led-btn.on{background:var(--warn);border-color:var(--warn);color:#3d2b00}
+html[data-theme="dark"] .led-btn.on{color:#422f00}
+.brightness-row{display:flex;align-items:center;gap:var(--sp-3);margin-top:var(--sp-3)}
+.brightness-val{font-family:var(--font-mono);font-size:14px;font-weight:600;min-width:56px;text-align:right;font-variant-numeric:tabular-nums}
+.console{display:flex;flex-direction:column;gap:var(--sp-3)}
+.console-input-wrap{display:flex;gap:var(--sp-2)}
+.console-input-wrap .input{font-family:var(--font-mono);font-size:13px}
+.console-chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{font-family:var(--font-mono);font-size:11px;padding:3px 9px;border-radius:6px;background:var(--bg-3);border:1px solid var(--border);color:var(--text-2);transition:all .12s}
+.chip:hover{border-color:var(--accent);color:var(--accent)}
+.history{display:flex;flex-direction:column;max-height:420px;overflow-y:auto;border:1px solid var(--border);border-radius:var(--r-md);background:var(--bg-2)}
+.h-item{display:flex;align-items:flex-start;gap:var(--sp-3);padding:10px var(--sp-4);border-bottom:1px solid var(--border);font-size:12.5px}
+.h-item:last-child{border-bottom:none}
+.h-time{font-family:var(--font-mono);font-size:11px;color:var(--text-3);white-space:nowrap;padding-top:2px}
+.h-cmd{font-family:var(--font-mono);font-weight:600;white-space:nowrap}
+.h-msg{color:var(--text-3);font-size:11.5px;word-break:break-word}
+.h-badge{margin-left:auto;flex-shrink:0;font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:2px 8px;border-radius:999px}
+.h-badge.executed{background:rgba(16,185,129,.12);color:var(--ok)}
+.h-badge.pending,.h-badge.claimed,.h-badge.sent,.h-badge.sending{background:rgba(59,130,246,.12);color:var(--info)}
+.h-badge.failed,.h-badge.expired,.h-badge.err{background:rgba(239,68,68,.12);color:var(--err)}
+.h-badge.rejected,.h-badge.local{background:var(--bg-3);color:var(--text-2)}
+.empty{padding:var(--sp-7) var(--sp-5);text-align:center;color:var(--text-3);font-size:12.5px}
+/* Serial monitor */
+.serial-log{font-family:var(--font-mono);font-size:11px;line-height:1.7;background:var(--bg-2);border:1px solid var(--border);border-radius:var(--r-md);padding:var(--sp-3);height:220px;overflow-y:auto;white-space:pre-wrap;word-break:break-all;color:var(--text-2)}
+.serial-log .ln-ack{color:var(--ok)} .serial-log .ln-err{color:var(--err)} .serial-log .ln-sys{color:var(--info)}
+/* ==========================================================================
+   7. AI panel
+   ========================================================================== */
+.ai-grid{display:grid;grid-template-columns:.9fr 1.1fr;gap:var(--sp-5);align-items:start}
+.health-hero{display:flex;flex-direction:column;align-items:center;gap:var(--sp-4);padding:var(--sp-5) 0}
+.gauge{position:relative;width:190px;height:190px;border-radius:50%;display:grid;place-items:center;transition:background .6s var(--ease)}
+.gauge::before{content:"";position:absolute;inset:14px;border-radius:50%;background:var(--bg-1)}
+.gauge-score{position:relative;font-family:var(--font-mono);font-size:44px;font-weight:600;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.gauge-cap{position:relative;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--text-3);margin-top:-4px}
+.health-label{font-size:15px;font-weight:700;display:flex;align-items:center;gap:8px}
+.rules-strip{display:flex;flex-wrap:wrap;gap:8px}
+.rule-chip{font-size:11.5px;font-weight:600;padding:5px 11px;border-radius:999px;border:1px solid var(--border);background:var(--bg-2);color:var(--text-2);display:inline-flex;gap:6px;align-items:center}
+.rule-chip .dot{width:6px;height:6px;border-radius:50%;background:var(--idle)}
+.rule-chip.bad{border-color:rgba(239,68,68,.4);background:rgba(239,68,68,.08);color:var(--err)}
+.rule-chip.bad .dot{background:var(--err)}
+.rule-chip.warn{border-color:rgba(245,158,11,.4);background:rgba(245,158,11,.08);color:var(--warn)}
+.rule-chip.warn .dot{background:var(--warn)}
+.rule-chip.good .dot{background:var(--ok)}
+.ai-section{border-top:1px solid var(--border);padding-top:var(--sp-4);margin-top:var(--sp-4)}
+.ai-section:first-of-type{border-top:none;padding-top:0;margin-top:0}
+.ai-section h3{font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3);margin-bottom:var(--sp-3);display:flex;align-items:center;gap:8px}
+.ai-section h3 svg{width:14px;height:14px}
+.ai-summary{font-size:13.5px;color:var(--text-2);line-height:1.7}
+.ai-list{display:flex;flex-direction:column;gap:8px}
+.ai-item{display:flex;gap:10px;font-size:12.5px;line-height:1.55;color:var(--text-2);background:var(--bg-2);border:1px solid var(--border);border-radius:var(--r-md);padding:10px 12px}
+.ai-item .ai-ico{flex-shrink:0;margin-top:1px}
+.ai-item.obs .ai-ico{color:var(--info)} .ai-item.prob .ai-ico{color:var(--err)} .ai-item.rec .ai-ico{color:var(--ok)}
+.ai-item svg{width:15px;height:15px}
+.suggest{display:flex;align-items:center;gap:var(--sp-3);background:var(--bg-2);border:1px solid var(--border-2);border-radius:var(--r-md);padding:12px var(--sp-4);flex-wrap:wrap}
+.suggest .s-cmd{font-family:var(--font-mono);font-weight:600;font-size:13px;padding:4px 10px;background:var(--accent-soft);color:var(--accent);border-radius:7px}
+.suggest .s-why{flex:1;min-width:180px;font-size:12px;color:var(--text-2);line-height:1.5}
+.suggest .s-actions{display:flex;gap:8px}
+.ai-meta{display:flex;align-items:center;gap:var(--sp-2);flex-wrap:wrap;font-size:11.5px;color:var(--text-3)}
+.mode-seg{display:inline-flex;background:var(--bg-3);border:1px solid var(--border);border-radius:999px;padding:3px;gap:2px}
+.mode-seg button{font-size:12px;font-weight:600;padding:6px 14px;border-radius:999px;color:var(--text-2)}
+.mode-seg button.active{background:var(--accent-deep);color:#fff}
+/* ==========================================================================
+   8. Tables (Data view)
+   ========================================================================== */
+.table-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:var(--r-md);background:var(--bg-2)}
+table.data{width:100%;border-collapse:collapse;font-size:12.5px;min-width:640px}
+table.data th{font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--text-3);text-align:left;padding:10px 12px;border-bottom:1px solid var(--border);white-space:nowrap}
+table.data td{padding:9px 12px;border-bottom:1px solid var(--border);white-space:nowrap;font-variant-numeric:tabular-nums}
+table.data tr:last-child td{border-bottom:none}
+table.data td.mono{font-family:var(--font-mono);font-size:11.5px}
+.tag{font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:2px 8px;border-radius:999px}
+.tag.ok{background:rgba(16,185,129,.12);color:var(--ok)}
+.tag.warn{background:rgba(245,158,11,.14);color:var(--warn)}
+.tag.err{background:rgba(239,68,68,.12);color:var(--err)}
+.tag.idle{background:var(--bg-3);color:var(--text-2)}
+.tag.info{background:rgba(59,130,246,.12);color:var(--info)}
+/* ==========================================================================
+   9. Settings
+   ========================================================================== */
+.settings-grid{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-5);align-items:start}
+.test-result{font-size:12px;margin-top:var(--sp-2);line-height:1.6}
+.test-result.ok{color:var(--ok)} .test-result.err{color:var(--err)}
+.kv{display:flex;justify-content:space-between;gap:var(--sp-3);font-size:12px;padding:7px 0;border-bottom:1px dashed var(--border)}
+.kv:last-child{border-bottom:none}
+.kv .k{color:var(--text-3)} .kv .v{font-family:var(--font-mono);font-size:11.5px;text-align:right;word-break:break-all}
+/* ==========================================================================
+   10. Toasts & modal
+   ========================================================================== */
+#toasts{position:fixed;top:16px;right:16px;z-index:100;display:flex;flex-direction:column;gap:10px;max-width:min(360px,calc(100vw - 32px))}
+.toast{
+  background:var(--bg-1);border:1px solid var(--border-2);border-left:3px solid var(--idle);
+  border-radius:var(--r-md);padding:12px 14px;box-shadow:var(--card-shadow-lg);
+  font-size:12.5px;color:var(--text-2);display:flex;gap:10px;align-items:flex-start;
+  animation:toastIn .25s var(--ease);
+}
+.toast.ok{border-left-color:var(--ok)} .toast.err{border-left-color:var(--err)} .toast.warn{border-left-color:var(--warn)} .toast.info{border-left-color:var(--info)}
+.toast svg{width:16px;height:16px;flex-shrink:0;margin-top:1px}
+.toast.ok svg{color:var(--ok)} .toast.err svg{color:var(--err)} .toast.warn svg{color:var(--warn)} .toast.info svg{color:var(--info)}
+.toast.out{animation:toastOut .25s var(--ease) forwards}
+@keyframes toastIn{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
+@keyframes toastOut{to{opacity:0;transform:translateX(14px)}}
+.modal-overlay{position:fixed;inset:0;background:var(--overlay);backdrop-filter:blur(3px);z-index:90;display:none;place-items:center;padding:var(--sp-4)}
+.modal-overlay.open{display:grid}
+.modal{background:var(--bg-1);border:1px solid var(--border-2);border-radius:var(--r-lg);box-shadow:var(--card-shadow-lg);width:min(480px,100%);padding:var(--sp-6);animation:fadeUp .22s var(--ease)}
+.modal h3{font-size:16px;font-weight:700;margin-bottom:var(--sp-2)}
+.modal p{font-size:13px;color:var(--text-2);line-height:1.6;margin-bottom:var(--sp-4)}
+.modal-actions{display:flex;gap:var(--sp-2);justify-content:flex-end;margin-top:var(--sp-4)}
+/* ==========================================================================
+   11. Responsive
+   ========================================================================== */
+@media (max-width:1180px){
+  .sensor-grid{grid-template-columns:repeat(2,1fr)}
+  .charts-grid{grid-template-columns:1fr}
+  .ai-grid,.ctrl-grid,.settings-grid{grid-template-columns:1fr}
+.dash-split{display:grid;grid-template-columns:1.05fr .95fr;gap:var(--sp-5);align-items:start}
+@media (max-width:1180px){.dash-split{grid-template-columns:1fr}}
+}
+@media (max-width:900px){
+  #app{flex-direction:column}
+  .sidebar{width:100%;position:sticky;top:0;height:auto;flex-direction:row;align-items:center;overflow:visible;border-right:none;border-bottom:1px solid var(--border);padding:0 var(--sp-3)}
+  .brand{padding:10px var(--sp-2)}
+  .brand-text{display:none}
+  .sidebar-foot{display:none}
+  .nav{flex-direction:row;overflow-x:auto;padding:var(--sp-2);flex:1;gap:var(--sp-1);scrollbar-width:none}
+  .nav::-webkit-scrollbar{display:none}
+  .nav-label{display:none}
+  .nav-item{padding:8px 12px;font-size:12.5px;white-space:nowrap}
+  .nav-item span{display:none}
+  .topbar{padding:0 var(--sp-4)}
+  .content{padding:var(--sp-4)}
+  .pill .pill-text{display:none}
+  .pill{padding:4px 8px}
+}
+@media (max-width:640px){
+  .sensor-grid{grid-template-columns:1fr 1fr;gap:var(--sp-3)}
+  .sensor-card{padding:var(--sp-4)}
+  .ctrl-actions{grid-template-columns:1fr}
+  .form-row{grid-template-columns:1fr}
+  .topbar-title{display:none}
+  .content{padding:var(--sp-3)}
+  .view{gap:var(--sp-4)}
+  .gauge{width:160px;height:160px}
+  .gauge-score{font-size:36px}
+}
+@media (max-width:400px){
+  .sensor-grid{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<!-- ============ SVG icon sprite ============ -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <defs><symbol id="i-def" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></symbol></defs>
+  <symbol id="i-leaf" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M16 26c0-7 2-12 9-16-1 8-3 13-9 16zm0 0c0-7-2-12-9-16 1 8 3 13 9 16z"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></symbol>
+  <symbol id="i-sparkles" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M18.5 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2z"/></symbol>
+  <symbol id="i-db" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+  <symbol id="i-droplet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></symbol>
+  <symbol id="i-sprout" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-8"/><path d="M12 14c0-4.5 3.2-7.5 7.5-7.5 0 4.5-3.2 7.5-7.5 7.5z"/><path d="M12 14c0-4.5-3.2-7.5-7.5-7.5 0 4.5 3.2 7.5 7.5 7.5z"/></symbol>
+  <symbol id="i-therm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="6.34" y2="6.34"/><line x1="17.66" y1="17.66" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/><line x1="6.34" y1="17.66" x2="4.93" y2="19.07"/><line x1="19.07" y1="4.93" x2="17.66" y2="6.34"/></symbol>
+  <symbol id="i-bulb" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4.9 11.9c.9.9 1.9 2 1.9 3.1h6c0-1.1 1-2.2 1.9-3.1A7 7 0 0 0 12 2z"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></symbol>
+  <symbol id="i-zap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></symbol>
+  <symbol id="i-sun2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></symbol>
+  <symbol id="i-xcirc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-eyeoff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></symbol>
+  <symbol id="i-flat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></symbol>
+  <symbol id="i-wrench" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76-3.76z"/></symbol>
+</svg>
+
+<div id="app">
+  <!-- ============ Sidebar ============ -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark"><svg width="20" height="20"><use href="#i-leaf"/></svg></div>
+      <div class="brand-text">
+        <div class="brand-name">Verdant</div>
+        <div class="brand-sub">Greenhouse OS</div>
+      </div>
+    </div>
+    <nav class="nav" id="nav">
+      <div class="nav-label">Monitoring</div>
+      <button class="nav-item active" data-view="dashboard"><svg class="nav-ico"><use href="#i-grid"/></svg><span>Dashboard</span></button>
+      <button class="nav-item" data-view="ai"><svg class="nav-ico"><use href="#i-sparkles"/></svg><span>AI Insights</span></button>
+      <div class="nav-label">Operation</div>
+      <button class="nav-item" data-view="controls"><svg class="nav-ico"><use href="#i-sliders"/></svg><span>Controls</span></button>
+      <button class="nav-item" data-view="data"><svg class="nav-ico"><use href="#i-db"/></svg><span>Data &amp; History</span></button>
+      <div class="nav-label">System</div>
+      <button class="nav-item" data-view="settings"><svg class="nav-ico"><use href="#i-gear"/></svg><span>Settings</span></button>
+    </nav>
+    <div class="sidebar-foot">
+      <div><b>Gateway ID</b></div>
+      <div id="gatewayIdFoot" style="font-family:var(--font-mono);font-size:10px;word-break:break-all">—</div>
+      <div style="margin-top:6px">v1.0 · Web Serial + LocalBase</div>
+    </div>
+  </aside>
+
+  <!-- ============ Main ============ -->
+  <div class="main">
+    <header class="topbar">
+      <div class="topbar-title" id="pageTitle">Dashboard <span>· live overview</span></div>
+      <div class="pills">
+        <div class="pill idle" id="pillGateway"><span class="dot"></span><span class="pill-text">Gateway</span></div>
+        <div class="pill idle" id="pillSerial"><span class="dot"></span><span class="pill-text">Arduino</span></div>
+        <div class="pill idle" id="pillLB"><span class="dot"></span><span class="pill-text">LocalBase</span></div>
+        <div class="pill idle" id="pillAI"><span class="dot"></span><span class="pill-text">AI</span></div>
+      </div>
+      <button class="icon-btn" id="btnTheme" title="Toggle dark / light theme" aria-label="Toggle theme">
+        <svg id="themeIcoMoon"><use href="#i-moon"/></svg>
+        <svg id="themeIcoSun" style="display:none"><use href="#i-sun2"/></svg>
+      </button>
+    </header>
+
+    <div class="content">
+
+      <!-- ================= DASHBOARD ================= -->
+      <section class="view active" id="view-dashboard">
+        <div class="view-head">
+          <div>
+            <h1>Greenhouse overview</h1>
+            <p id="dashSub">Live sensor telemetry from your Arduino Uno, synchronized through LocalBase.</p>
+          </div>
+          <div class="seg" id="rangeSeg">
+            <button data-range="15m">15m</button>
+            <button data-range="1h" class="active">1h</button>
+            <button data-range="6h">6h</button>
+            <button data-range="24h">24h</button>
+            <button data-range="7d">7d</button>
+          </div>
+        </div>
+
+        <div class="sensor-grid">
+          <div class="sensor-card" id="card-soil" style="--sc:var(--soil);--sc-soft:rgba(56,189,248,.12)">
+            <div class="sensor-top">
+              <div class="sensor-ico"><svg><use href="#i-sprout"/></svg></div>
+              <span class="sensor-status" id="status-soil">waiting</span>
+            </div>
+            <div class="sensor-value"><span id="val-soil">—</span><span class="unit">%</span></div>
+            <div class="sensor-meta">
+              <span class="trend flat" id="trend-soil"><svg><use href="#i-flat"/></svg><span>—</span></span>
+              <span class="updated" id="upd-soil">no data yet</span>
+            </div>
+            <div class="sensor-spark"><canvas id="spark-soil"></canvas></div>
+          </div>
+          <div class="sensor-card" id="card-temp" style="--sc:var(--temp);--sc-soft:rgba(251,146,60,.12)">
+            <div class="sensor-top">
+              <div class="sensor-ico"><svg><use href="#i-therm"/></svg></div>
+              <span class="sensor-status" id="status-temp">waiting</span>
+            </div>
+            <div class="sensor-value"><span id="val-temp">—</span><span class="unit">°C</span></div>
+            <div class="sensor-meta">
+              <span class="trend flat" id="trend-temp"><svg><use href="#i-flat"/></svg><span>—</span></span>
+              <span class="updated" id="upd-temp">no data yet</span>
+            </div>
+            <div class="sensor-spark"><canvas id="spark-temp"></canvas></div>
+          </div>
+          <div class="sensor-card" id="card-hum" style="--sc:var(--hum);--sc-soft:rgba(129,140,248,.12)">
+            <div class="sensor-top">
+              <div class="sensor-ico"><svg><use href="#i-droplet"/></svg></div>
+              <span class="sensor-status" id="status-hum">waiting</span>
+            </div>
+            <div class="sensor-value"><span id="val-hum">—</span><span class="unit">%</span></div>
+            <div class="sensor-meta">
+              <span class="trend flat" id="trend-hum"><svg><use href="#i-flat"/></svg><span>—</span></span>
+              <span class="updated" id="upd-hum">no data yet</span>
+            </div>
+            <div class="sensor-spark"><canvas id="spark-hum"></canvas></div>
+          </div>
+          <div class="sensor-card" id="card-light" style="--sc:var(--light);--sc-soft:rgba(250,204,21,.12)">
+            <div class="sensor-top">
+              <div class="sensor-ico"><svg><use href="#i-sun"/></svg></div>
+              <span class="sensor-status" id="status-light">waiting</span>
+            </div>
+            <div class="sensor-value"><span id="val-light">—</span><span class="unit" id="unit-light">raw</span></div>
+            <div class="sensor-meta">
+              <span class="trend flat" id="trend-light"><svg><use href="#i-flat"/></svg><span>—</span></span>
+              <span class="updated" id="upd-light">no data yet</span>
+            </div>
+            <div class="sensor-spark"><canvas id="spark-light"></canvas></div>
+          </div>
+        </div>
+
+        <div class="charts-grid">
+          <div class="chart-card" style="--sc:var(--soil)">
+            <div class="chart-head">
+              <span class="chart-title"><span class="legend-dot"></span>Soil moisture</span>
+              <span class="chart-now" id="chart-now-soil">—</span>
+            </div>
+            <div class="chart-wrap"><canvas id="chart-soil"></canvas></div>
+          </div>
+          <div class="chart-card" style="--sc:var(--temp)">
+            <div class="chart-head">
+              <span class="chart-title"><span class="legend-dot"></span>Temperature</span>
+              <span class="chart-now" id="chart-now-temp">—</span>
+            </div>
+            <div class="chart-wrap"><canvas id="chart-temp"></canvas></div>
+          </div>
+          <div class="chart-card" style="--sc:var(--hum)">
+            <div class="chart-head">
+              <span class="chart-title"><span class="legend-dot"></span>Humidity</span>
+              <span class="chart-now" id="chart-now-hum">—</span>
+            </div>
+            <div class="chart-wrap"><canvas id="chart-hum"></canvas></div>
+          </div>
+          <div class="chart-card" style="--sc:var(--light)">
+            <div class="chart-head">
+              <span class="chart-title"><span class="legend-dot"></span>Light intensity</span>
+              <span class="chart-now" id="chart-now-light">—</span>
+            </div>
+            <div class="chart-wrap"><canvas id="chart-light"></canvas></div>
+          </div>
+        </div>
+
+        <div class="dash-split">
+          <div class="card">
+            <div class="card-head">
+              <h2><svg><use href="#i-cpu"/></svg>Hardware &amp; connection status</h2>
+              <span class="sub" id="hwUpdated">—</span>
+            </div>
+            <div class="status-list" id="hwList">
+              <div class="status-row">
+                <div class="s-ico"><svg><use href="#i-cpu"/></svg></div>
+                <div class="s-main"><div class="s-name">Arduino Uno (Web Serial)</div><div class="s-desc" id="hwArduinoDesc">Not connected</div></div>
+                <span class="tag idle" id="hwArduino">offline</span>
+              </div>
+              <div class="status-row">
+                <div class="s-ico"><svg><use href="#i-zap"/></svg></div>
+                <div class="s-main"><div class="s-name">Water pump</div><div class="s-desc">KY-019 relay channel</div></div>
+                <span class="tag idle" id="hwPump">unknown</span>
+              </div>
+              <div class="status-row">
+                <div class="s-ico"><svg><use href="#i-power"/></svg></div>
+                <div class="s-main"><div class="s-name">Relay (KY-019)</div><div class="s-desc">Pump switching contact</div></div>
+                <span class="tag idle" id="hwRelay">unknown</span>
+              </div>
+              <div class="status-row">
+                <div class="s-ico"><svg><use href="#i-bulb"/></svg></div>
+                <div class="s-main"><div class="s-name">LED grow light</div><div class="s-desc">PWM brightness <span id="hwLedVal">0</span>/255 <span class="mini-bar"><i id="hwLedBar" style="width:0%"></i></span></div></div>
+                <span class="tag idle" id="hwLed">unknown</span>
+              </div>
+              <div class="status-row">
+                <div class="s-ico"><svg><use href="#i-link"/></svg></div>
+                <div class="s-main"><div class="s-name">Gateway session</div><div class="s-desc" id="hwGatewayDesc">No heartbeat received</div></div>
+                <span class="tag idle" id="hwGateway">offline</span>
+              </div>
+              <div class="status-row">
+                <div class="s-ico"><svg><use href="#i-cloud"/></svg></div>
+                <div class="s-main"><div class="s-name">LocalBase cloud</div><div class="s-desc" id="hwLBDesc">Not configured</div></div>
+                <span class="tag idle" id="hwLB">offline</span>
+              </div>
+              <div class="status-row">
+                <div class="s-ico"><svg><use href="#i-sparkles"/></svg></div>
+                <div class="s-main"><div class="s-name">AI advisor</div><div class="s-desc" id="hwAIDesc">Not configured</div></div>
+                <span class="tag idle" id="hwAI">offline</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2><svg><use href="#i-sparkles"/></svg>Latest AI insight</h2>
+              <button class="btn sm ghost" id="btnGoAI">Open AI panel</button>
+            </div>
+            <div id="aiMini">
+              <div class="empty">No AI analysis yet. Configure AI in Settings and run an analysis from the <b>AI Insights</b> panel.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= CONTROLS ================= -->
+      <section class="view" id="view-controls">
+        <div class="view-head">
+          <div>
+            <h1>Manual controls</h1>
+            <p>Send text commands to the Arduino over Web Serial, or queue them through LocalBase for remote execution. Commands are validated before they leave this page.</p>
+          </div>
+        </div>
+        <div class="ctrl-grid">
+          <div style="display:flex;flex-direction:column;gap:var(--sp-5)">
+            <div class="card">
+              <div class="card-head">
+                <h2><svg><use href="#i-power"/></svg>Direct hardware control</h2>
+                <span class="sub" id="ctrlPath">execution path: —</span>
+              </div>
+              <div class="ctrl-actions">
+                <div class="ctrl-block">
+                  <h3><svg><use href="#i-zap"/></svg>Water pump</h3>
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+                    <button class="btn pump-btn on lg" id="pumpOnBtn"><svg><use href="#i-zap"/></svg>Pump ON</button>
+                    <button class="btn pump-btn off lg" id="pumpOffBtn"><svg><use href="#i-power"/></svg>Pump OFF</button>
+                  </div>
+                </div>
+                <div class="ctrl-block">
+                  <h3><svg><use href="#i-bulb"/></svg>LED grow light</h3>
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+                    <button class="btn led-btn on lg" id="ledOnBtn"><svg><use href="#i-bulb"/></svg>LED ON</button>
+                    <button class="btn led-btn off lg" id="ledOffBtn"><svg><use href="#i-x"/></svg>LED OFF</button>
+                  </div>
+                </div>
+              </div>
+              <div class="ctrl-block" style="margin-top:var(--sp-4)">
+                <h3><svg><use href="#i-sliders"/></svg>LED brightness (PWM 0–255)</h3>
+                <div class="brightness-row">
+                  <input type="range" class="slider" id="brightSlider" min="0" max="255" step="1" value="180">
+                  <span class="brightness-val" id="brightVal">180</span>
+                  <button class="btn" id="brightApplyBtn">Apply</button>
+                </div>
+              </div>
+              <div id="ctrlNotice" style="margin-top:var(--sp-4)"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2><svg><use href="#i-cpu"/></svg>Arduino serial link</h2>
+                <span class="sub" id="serialStatusLine">Not connected</span>
+              </div>
+              <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:var(--sp-3)">
+                <button class="btn primary" id="serialConnectBtn"><svg><use href="#i-link"/></svg>Connect Arduino</button>
+                <select class="input" id="serialBaud" style="width:auto">
+                  <option value="9600" selected>9600 baud</option>
+                  <option value="19200">19200</option>
+                  <option value="38400">38400</option>
+                  <option value="57600">57600</option>
+                  <option value="115200">115200</option>
+                </select>
+                <button class="btn ghost sm" id="serialClearBtn">Clear log</button>
+              </div>
+              <div id="serialInfo" class="hint" style="font-size:12px;color:var(--text-3);margin-bottom:var(--sp-3)"></div>
+              <div class="serial-log" id="serialLog">Serial monitor idle — connect the Arduino to see raw traffic (JSON telemetry, ACK/ERR responses).</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2><svg><use href="#i-terminal"/></svg>Command console</h2>
+              <span class="sub">plain text · one command</span>
+            </div>
+            <div class="console">
+              <div class="console-input-wrap">
+                <input class="input" id="cmdInput" placeholder='e.g. "pump on" or "led 120"' autocomplete="off" spellcheck="false" maxlength="32">
+                <button class="btn primary" id="cmdSendBtn"><svg><use href="#i-send"/></svg>Send</button>
+              </div>
+              <div class="console-chips">
+                <button class="chip" data-cmd="pump on">pump on</button>
+                <button class="chip" data-cmd="pump off">pump off</button>
+                <button class="chip" data-cmd="led on">led on</button>
+                <button class="chip" data-cmd="led off">led off</button>
+                <button class="chip" data-cmd="led 255">led 255</button>
+                <button class="chip" data-cmd="led 60">led 60</button>
+              </div>
+              <div class="hint" style="font-size:11.5px;color:var(--text-3)">
+                Allowed: <b>pump on · pump off · led on · led off · led &lt;0–255&gt;</b>. JSON is rejected — the Arduino only accepts simple lowercase text.
+              </div>
+              <div class="history" id="historyList">
+                <div class="empty">No commands yet. Commands from this session and from remote users appear here with status and results.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= AI ================= -->
+      <section class="view" id="view-ai">
+        <div class="view-head">
+          <div>
+            <h1>AI greenhouse insights</h1>
+            <p>Continuous monitoring and advisory analysis of your greenhouse. The AI never controls hardware on its own — in Assisted Mode every suggestion requires your explicit approval.</p>
+          </div>
+          <div class="mode-seg" id="modeSeg">
+            <button data-mode="monitor" class="active">Monitor</button>
+            <button data-mode="assisted">Assisted</button>
+          </div>
+        </div>
+
+        <div class="ai-grid">
+          <div style="display:flex;flex-direction:column;gap:var(--sp-5)">
+            <div class="card">
+              <div class="card-head">
+                <h2><svg><use href="#i-activity"/></svg>Greenhouse health</h2>
+                <span class="ai-meta" id="aiMetaChips">
+                  <span class="tag idle" id="aiProviderChip">no provider</span>
+                  <span class="tag idle" id="aiModelChip">no model</span>
+                  <span class="tag idle" id="aiModeChip">monitor</span>
+                </span>
+              </div>
+              <div class="health-hero">
+                <div class="gauge" id="gaugeEl">
+                  <div class="gauge-score" id="gaugeScore">—</div>
+                  <div class="gauge-cap">health score</div>
+                </div>
+                <div class="health-label" id="healthLabel"><span class="tag idle">no analysis</span></div>
+                <div class="rules-strip" id="rulesStrip"><span class="rule-chip"><span class="dot"></span>waiting for readings…</span></div>
+                <div class="hint" style="font-size:11px;color:var(--text-3);text-align:center;max-width:360px">
+                  Score combines your <b>configured thresholds</b> (rule chips above) with the AI's assessment when available.
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2><svg><use href="#i-refresh"/></svg>Analysis control</h2>
+                <span class="sub" id="aiNextRun">auto: off</span>
+              </div>
+              <div class="toggle-line">
+                <div><div class="t-name">Enable AI monitoring</div><div class="t-desc">Runs automatic analysis every interval when LocalBase has fresh data.</div></div>
+                <label class="switch"><input type="checkbox" id="aiEnableChk"><span class="track"></span></label>
+              </div>
+              <div class="field" style="margin-top:var(--sp-4)">
+                <label>Auto-analysis interval</label>
+                <select class="input" id="aiIntervalSel">
+                  <option value="2">Every 2 minutes</option>
+                  <option value="5" selected>Every 5 minutes</option>
+                  <option value="10">Every 10 minutes</option>
+                  <option value="15">Every 15 minutes</option>
+                  <option value="30">Every 30 minutes</option>
+                </select>
+              </div>
+              <button class="btn primary block lg" id="aiRunNowBtn"><svg><use href="#i-sparkles"/></svg>Analyze now</button>
+              <div id="aiStatus" class="hint" style="font-size:11.5px;color:var(--text-3);margin-top:10px;text-align:center">Monitor mode: analysis only — the AI cannot send commands in this mode.</div>
+              <div style="margin-top:var(--sp-4);border-top:1px solid var(--border);padding-top:var(--sp-3)">
+                <div class="kv"><span class="k">Last analysis</span><span class="v" id="aiLastTime">never</span></div>
+                <div class="kv"><span class="k">Analyses stored</span><span class="v" id="aiCountEl">0</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:var(--sp-5)">
+            <div class="card">
+              <div class="card-head">
+                <h2><svg><use href="#i-sparkles"/></svg>AI analysis</h2>
+                <span class="ai-meta"><svg width="12" height="12"><use href="#i-clock"/></svg><span id="aiTs">no analysis yet</span></span>
+              </div>
+              <div id="aiEmpty" class="empty">
+                Run an analysis to see the AI's greenhouse summary, observations, detected problems and recommendations here.
+              </div>
+              <div id="aiContent" style="display:none">
+                <div class="ai-section">
+                  <h3><svg><use href="#i-info"/></svg>Summary</h3>
+                  <div class="ai-summary" id="aiSummary">—</div>
+                </div>
+                <div class="ai-section">
+                  <h3><svg><use href="#i-eye"/></svg>Observations</h3>
+                  <div class="ai-list" id="aiObsList"></div>
+                </div>
+                <div class="ai-section">
+                  <h3><svg><use href="#i-alert"/></svg>Detected problems</h3>
+                  <div class="ai-list" id="aiProbList"></div>
+                </div>
+                <div class="ai-section">
+                  <h3><svg><use href="#i-check"/></svg>Recommendations</h3>
+                  <div class="ai-list" id="aiRecList"></div>
+                </div>
+                <div class="ai-section" id="aiSuggestSection" style="display:none">
+                  <h3><svg><use href="#i-zap"/></svg>Suggested commands — approval required</h3>
+                  <div class="callout warn" style="margin-bottom:10px">
+                    <svg><use href="#i-shield"/></svg>
+                    <div>The AI can only suggest allow-listed commands (<b>pump on/off, led on/off, led 0–255</b>). Nothing is sent until you press <b>Approve</b>. Approving queues the command through LocalBase; the gateway's Arduino must acknowledge it before it is marked executed.</div>
+                  </div>
+                  <div class="ai-list" id="aiSuggests"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2><svg><use href="#i-clock"/></svg>Analysis history</h2>
+                <button class="btn sm ghost" id="aiHistRefreshBtn"><svg><use href="#i-refresh"/></svg>Refresh</button>
+              </div>
+              <div class="table-wrap">
+                <table class="data">
+                  <thead><tr><th>Time</th><th>Mode</th><th>Provider</th><th>Score</th><th>Summary</th></tr></thead>
+                  <tbody id="aiHistBody"><tr><td colspan="5" class="empty" style="min-width:0">No analyses stored yet.</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= DATA ================= -->
+      <section class="view" id="view-data">
+        <div class="view-head">
+          <div>
+            <h1>Data &amp; history</h1>
+            <p>Everything stored in your LocalBase project: sensor readings, the remote command queue, execution history and AI analyses.</p>
+          </div>
+          <div style="display:flex;gap:10px;align-items:center">
+            <span class="sub" id="dataUpdated" style="font-size:12px;color:var(--text-3)">—</span>
+            <button class="btn" id="btnRefreshData"><svg><use href="#i-refresh"/></svg>Refresh</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2><svg><use href="#i-db"/></svg>Command queue &amp; execution history</h2><span class="sub">commands table + command_log</span></div>
+          <div class="table-wrap">
+            <table class="data">
+              <thead><tr><th>Time</th><th>Command</th><th>Source</th><th>Issued by</th><th>Status</th><th>Result / error</th></tr></thead>
+              <tbody id="queueBody"><tr><td colspan="6" class="empty">No commands recorded yet.</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2><svg><use href="#i-activity"/></svg>Recent sensor readings</h2><span class="sub">latest 50 rows · sensor_readings</span></div>
+          <div class="table-wrap">
+            <table class="data">
+              <thead><tr><th>Time</th><th>Soil %</th><th>Temp °C</th><th>Humidity %</th><th>Light raw</th><th>Pump</th><th>LED</th><th>PWM</th></tr></thead>
+              <tbody id="latestBody"><tr><td colspan="8" class="empty">No readings stored yet.</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2><svg><use href="#i-sparkles"/></svg>AI analyses</h2><span class="sub">latest 20 · ai_analyses</span></div>
+          <div class="table-wrap">
+            <table class="data">
+              <thead><tr><th>Time</th><th>Mode</th><th>Provider</th><th>Model</th><th>Score</th><th>Summary</th></tr></thead>
+              <tbody id="aiHistBody2"><tr><td colspan="6" class="empty">No analyses stored yet.</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= SETTINGS ================= -->
+      <section class="view" id="view-settings">
+        <div class="view-head">
+          <div>
+            <h1>Settings</h1>
+            <p>Configure the LocalBase cloud connection, Arduino link, greenhouse thresholds and AI provider. All credentials stay in this browser unless you explicitly sync configuration values to your project.</p>
+          </div>
+        </div>
+
+        <div class="settings-grid">
+          <div style="display:flex;flex-direction:column;gap:var(--sp-5)">
+            <div class="card" id="cardLb">
+              <div class="card-head"><h2><svg><use href="#i-cloud"/></svg>LocalBase connection</h2><span class="tag idle" id="lbStateTag">not configured</span></div>
+              <div class="field">
+                <label>LocalBase URL</label>
+                <input class="input mono" id="lbUrl" placeholder="https://your-tunnel.example.com">
+                <div class="hint">Your Cloudflare Tunnel hostname (no trailing slash, no <code>/api</code>). Example: <code>https://greenhouse-api.example.com</code></div>
+              </div>
+              <div class="form-row">
+                <div class="field">
+                  <label>Project ID</label>
+                  <input class="input mono" id="lbProject" placeholder="greenhouse">
+                </div>
+                <div class="field">
+                  <label>API key</label>
+                  <div style="display:flex;gap:8px">
+                    <input class="input mono" id="lbKey" type="password" placeholder="lb_…">
+                    <button class="icon-btn" id="lbKeyEye" title="Show / hide"><svg id="lbKeyEyeIco"><use href="#i-eye"/></svg></button>
+                  </div>
+                </div>
+              </div>
+              <div class="toggle-line">
+                <div><div class="t-name">Publish sensor data to LocalBase</div><div class="t-desc">Required for remote dashboards and remote commands.</div></div>
+                <label class="switch"><input type="checkbox" id="lbPublishChk" checked><span class="track"></span></label>
+              </div>
+              <div class="field" style="margin-top:var(--sp-3)">
+                <label>Remote sync interval</label>
+                <select class="input" id="lbSyncSel">
+                  <option value="3">Fast (3 s)</option>
+                  <option value="5" selected>Normal (5 s)</option>
+                  <option value="10">Relaxed (10 s)</option>
+                  <option value="30">Slow (30 s)</option>
+                </select>
+              </div>
+              <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:var(--sp-2)">
+                <button class="btn primary" id="lbSaveBtn">Save</button>
+                <button class="btn" id="lbTestBtn"><svg><use href="#i-link"/></svg>Test connection</button>
+                <button class="btn danger" id="lbForgetBtn">Forget</button>
+              </div>
+              <div class="test-result" id="lbTestResult"></div>
+              <div class="callout info" style="margin-top:var(--sp-3)">
+                <svg><use href="#i-info"/></svg>
+                <div><b>Test sequence:</b> <code>GET /api/health</code> → <code>GET /api/project/{id}/tables</code> → schema check for the 6 greenhouse tables. Run the SQL setup first (see the SQL file).</div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h2><svg><use href="#i-sparkles"/></svg>AI provider</h2><span class="tag idle" id="aiStateTag">not configured</span></div>
+              <div class="form-row">
+                <div class="field">
+                  <label>Provider</label>
+                  <select class="input" id="aiProviderSel">
+                    <option value="openrouter">OpenRouter</option>
+                    <option value="groq">Groq</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Model ID</label>
+                  <input class="input mono" id="aiModel" placeholder="e.g. openai/gpt-4o-mini">
+                </div>
+              </div>
+              <div class="field">
+                <label>API base URL</label>
+                <input class="input mono" id="aiBaseUrl" placeholder="https://openrouter.ai/api/v1">
+                <div class="hint">Defaults are filled automatically per provider; override only if you use a gateway.</div>
+              </div>
+              <div class="field">
+                <label>API key</label>
+                <div style="display:flex;gap:8px">
+                  <input class="input mono" id="aiKey" type="password" placeholder="sk-or-v1-… / gsk_…">
+                  <button class="icon-btn" id="aiKeyEye" title="Show / hide"><svg><use href="#i-eye"/></svg></button>
+                </div>
+              </div>
+              <div style="display:flex;gap:10px;flex-wrap:wrap">
+                <button class="btn primary" id="aiSaveBtn">Save</button>
+                <button class="btn" id="aiTestBtn">Test connection</button>
+              </div>
+              <div class="test-result" id="aiTestResult"></div>
+              <div class="callout warn" style="margin-top:var(--sp-3)">
+                <svg><use href="#i-shield"/></svg>
+                <div><b>Key security:</b> LocalBase (v1.0.0) has no server-side proxy — its declared API-key auth is not enforced on endpoints, and it never stores your AI key. Therefore this dashboard uses <b>BYOK</b>: your AI key is kept only in <i>this browser's</i> localStorage and sent directly to OpenRouter/Groq over HTTPS. It is never embedded in this file, never synced to LocalBase, and never visible to other remote viewers. Keep the dashboard URL private and configure each viewer's own key.</div>
+              </div>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:var(--sp-5)">
+            <div class="card">
+              <div class="card-head"><h2><svg><use href="#i-sliders"/></svg>Greenhouse thresholds</h2><span class="sub">rules used by alerts &amp; the AI</span></div>
+              <div class="form-row">
+                <div class="field"><label>Soil moisture min (%)</label><input class="input" id="thSoilMin" type="number" min="0" max="100" step="1"></div>
+                <div class="field"><label>Soil moisture max (%)</label><input class="input" id="thSoilMax" type="number" min="0" max="100" step="1"></div>
+                <div class="field"><label>Temperature min (°C)</label><input class="input" id="thTempMin" type="number" step="0.5"></div>
+                <div class="field"><label>Temperature max (°C)</label><input class="input" id="thTempMax" type="number" step="0.5"></div>
+                <div class="field"><label>Humidity min (%)</label><input class="input" id="thHumMin" type="number" min="0" max="100" step="1"></div>
+                <div class="field"><label>Humidity max (%)</label><input class="input" id="thHumMax" type="number" min="0" max="100" step="1"></div>
+                <div class="field"><label>Light min (raw LDR)</label><input class="input" id="thLightMin" type="number" min="0" max="1023" step="1"></div>
+                <div class="field"><label>Command TTL (minutes)</label><input class="input" id="thTtl" type="number" min="1" max="120" step="1"></div>
+              </div>
+              <button class="btn primary" id="thSaveBtn">Save thresholds</button>
+              <div class="hint" style="font-size:11px;color:var(--text-3);margin-top:8px">Saved locally and (when LocalBase is online) shared to <code>greenhouse_config</code> so every remote dashboard and the AI use the same rules.</div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h2><svg><use href="#i-wrench"/></svg>Sensor calibration</h2><span class="sub">raw ↔ physical mapping</span></div>
+              <div class="form-row">
+                <div class="field"><label>Soil raw — fully watered</label><input class="input" id="calSoilWet" type="number" min="0" max="1023" step="1"></div>
+                <div class="field"><label>Soil raw — dry air</label><input class="input" id="calSoilDry" type="number" min="0" max="1023" step="1"></div>
+                <div class="field"><label>Light raw — darkness</label><input class="input" id="calLightDark" type="number" min="0" max="1023" step="1"></div>
+                <div class="field"><label>Light raw — full brightness</label><input class="input" id="calLightBright" type="number" min="0" max="1023" step="1"></div>
+              </div>
+              <button class="btn primary" id="calSaveBtn">Save calibration</button>
+              <div class="hint" style="font-size:11px;color:var(--text-3);margin-top:8px">Calibrate once per sensor: note the raw value in watered soil vs dry air, and in darkness vs full light. Orientation-agnostic — resistive and capacitive probes both work.</div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h2><svg><use href="#i-info"/></svg>This session</h2></div>
+              <div class="kv"><span class="k">Gateway ID</span><span class="v" id="gatewayIdEl">—</span></div>
+              <div class="kv"><span class="k">Role</span><span class="v" id="roleEl">—</span></div>
+              <div class="kv"><span class="k">Web Serial</span><span class="v" id="wsSupportEl">—</span></div>
+              <div class="kv"><span class="k">Client version</span><span class="v">1.0.0</span></div>
+              <div style="display:flex;gap:10px;margin-top:var(--sp-3);flex-wrap:wrap">
+                <button class="btn ghost" id="cfgExportBtn">Export config</button>
+                <button class="btn ghost" id="cfgImportBtn">Import config</button>
+                <button class="btn danger" id="clearLocalBtn">Clear local data</button>
+              </div>
+              <input type="file" id="cfgFileInput" accept="application/json" style="display:none">
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </div><!-- /content -->
+  </div><!-- /main -->
+</div><!-- /app -->
+
+<div id="toasts"></div>
+
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <h3 id="modalTitle">Confirm</h3>
+    <p id="modalBody">Are you sure?</p>
+    <div class="modal-actions">
+      <button class="btn ghost" id="modalCancel">Cancel</button>
+      <button class="btn danger" id="modalOk">Confirm</button>
+    </div>
+  </div>
+</div>
+<script>
+/* ============================================================================
+   Verdant — Smart Greenhouse Monitoring & Control (single-file client)
+   Web Serial (Arduino) + LocalBase (self-hosted BaaS) + OpenRouter/Groq AI
+   ========================================================================== */
+(function () {
+'use strict';
+
+/* ==========================================================================
+   1. Utilities
+   ========================================================================== */
+const $  = (sel, root) => (root || document).querySelector(sel);
+const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
+
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function ico(name, size) {
+  return '<svg style="width:' + (size || 15) + 'px;height:' + (size || 15) +
+    'px;flex-shrink:0"><use href="#i-' + name + '"/></svg>';
+}
+function uid() {
+  try { return crypto.randomUUID(); }
+  catch (e) { return 'u-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); }
+}
+function isoNow() { return new Date().toISOString(); }
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+function clamp(n, a, b) { return Math.min(b, Math.max(a, n)); }
+function fmtNum(n, d) {
+  if (n == null || !isFinite(n)) return '—';
+  return Number(n).toFixed(d == null ? 1 : d);
+}
+function fmtClock(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (isNaN(d)) return String(iso);
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+function fmtDateTime(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (isNaN(d)) return String(iso);
+  return d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+function ago(iso) {
+  if (!iso) return 'never';
+  const ms = Date.now() - new Date(iso).getTime();
+  if (!isFinite(ms)) return 'unknown';
+  if (ms < 0) return 'just now';
+  if (ms < 10000) return 'just now';
+  if (ms < 60000) return Math.round(ms / 1000) + 's ago';
+  if (ms < 3600000) return Math.round(ms / 60000) + 'm ago';
+  if (ms < 86400000) return Math.round(ms / 3600000) + 'h ago';
+  return Math.round(ms / 86400000) + 'd ago';
+}
+function debounce(fn, ms) {
+  let t = null;
+  return function () { const a = arguments, c = this;
+    clearTimeout(t); t = setTimeout(() => fn.apply(c, a), ms); };
+}
+
+/* ---------- toasts ---------- */
+const TOAST_ICONS = { ok: 'check', err: 'xcirc', warn: 'alert', info: 'info' };
+function toast(type, msg, ms) {
+  const box = $('#toasts'); if (!box) return;
+  const el = document.createElement('div');
+  el.className = 'toast ' + (type || 'info');
+  el.innerHTML = ico(TOAST_ICONS[type] || 'info', 16) + '<div>' + esc(msg) + '</div>';
+  box.appendChild(el);
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 300); }, ms || 4200);
+}
+
+/* ---------- modal (generic confirm) ---------- */
+let modalHandler = null;
+function confirmModal(title, body, okLabel, onOk, danger) {
+  $('#modalTitle').textContent = title;
+  $('#modalBody').innerHTML = body;
+  const okBtn = $('#modalOk');
+  okBtn.textContent = okLabel || 'Confirm';
+  okBtn.className = danger === false ? 'btn primary' : 'btn danger';
+  modalHandler = onOk;
+  $('#modalOverlay').classList.add('open');
+}
+function closeModal() { $('#modalOverlay').classList.remove('open'); modalHandler = null; }
+$('#modalCancel').addEventListener('click', closeModal);
+$('#modalOverlay').addEventListener('click', e => { if (e.target === $('#modalOverlay')) closeModal(); });
+$('#modalOk').addEventListener('click', () => { const fn = modalHandler; closeModal(); if (fn) fn(); });
+
+/* ==========================================================================
+   2. Configuration store (localStorage; AI/LB keys never leave this browser)
+   ========================================================================== */
+const LS = 'verdant.';
+const AI_BASE_DEFAULTS = {
+  openrouter: 'https://openrouter.ai/api/v1',
+  groq:       'https://api.groq.com/openai/v1'
+};
+const DEFAULTS = {
+  lb:  { url: '', project: '', key: '', publish: true, sync: 5 },
+  ai:  { provider: 'openrouter', baseUrl: '', key: '', model: '', enabled: false, mode: 'monitor', interval: 5 },
+  th:  { soilMin: 30, soilMax: 80, tempMin: 18, tempMax: 32, humMin: 40, humMax: 85, lightMin: 300, ttl: 10 },
+  cal: { soilWet: 320, soilDry: 780, lightDark: 50, lightBright: 1000 },
+  pref: { theme: 'dark', baud: 9600 }
+};
+function lsGet(k, dflt) {
+  try { const v = localStorage.getItem(LS + k); return v == null ? dflt : JSON.parse(v); }
+  catch (e) { return dflt; }
+}
+function lsSet(k, v) { try { localStorage.setItem(LS + k, JSON.stringify(v)); } catch (e) {} }
+function lsDel(k) { try { localStorage.removeItem(LS + k); } catch (e) {} }
+function mergeDefaults(section, dflt) {
+  const out = Object.assign({}, dflt, lsGet(section, {}));
+  Object.keys(dflt).forEach(k => { if (out[k] === undefined) out[k] = dflt[k]; });
+  return out;
+}
+const cfg = {
+  lb:  mergeDefaults('lb', DEFAULTS.lb),
+  ai:  mergeDefaults('ai', DEFAULTS.ai),
+  th:  mergeDefaults('th', DEFAULTS.th),
+  cal: mergeDefaults('cal', DEFAULTS.cal),
+  pref: mergeDefaults('pref', DEFAULTS.pref)
+};
+function saveCfg(section) {
+  lsSet(section, cfg[section]);
+  if (section === 'lb') refreshLbUi();
+  if (section === 'ai') refreshAiChips();
+}
+let gatewayId = lsGet('gwid', null);
+if (!gatewayId) { gatewayId = 'gw-' + uid().slice(0, 8); lsSet('gwid', gatewayId); }
+
+/* ==========================================================================
+   3. Runtime state
+   ========================================================================== */
+const state = {
+  role: 'viewer',                    // 'gateway' once Web Serial is connected
+  latest: null,                      // {ts,soil,temp,hum,light,pump,led,pwm,src}
+  readings: [],                      // newest-last ring buffer (trends, stats, sparks)
+  deviceStatus: null,                // heartbeat row from device_status
+  history: [],                       // local command history (newest first)
+  pendingAcks: new Map(),            // normalized command -> {resolve, reject, timer}
+  seenCmdUid: new Set(),             // command uids already rendered/executed by me
+  queueInFlight: false,
+  charts: { range: '1h' },
+  lb: { status: 'notconfigured', latency: null, lastCheck: null }, // status: notconfigured|online|error|checking
+  ai: { lastAnalysis: null, analyses: [], running: false, timer: null, nextRun: 0, count: 0 },
+  serial: { connected: false, connecting: false, port: null, baud: 9600, info: '', errors: 0 },
+  flushBuf: [],
+  timers: {},
+  lbSyncMs: 5000
+};
+
+/* ==========================================================================
+   4. LocalBase API client — built strictly on the endpoints found in
+      localbase.py v1.0.0:
+        GET    /api/health
+        GET    /api/project/{pid}/tables
+        GET    /api/project/{pid}/table/{t}      (filters: filter[col][op]=v
+                ops eq,neq,gt,gte,lt,lte,like,in + col=v shorthand; sort/order/
+                limit<=1000/offset; returns {success,data,count,...})
+        POST   /api/project/{pid}/table/{t}      (single object OR array)
+        PATCH  /api/project/{pid}/table/{t}/{rowid}
+        POST   /api/project/{pid}/sql            ({sql}) — ONE statement per call,
+                returns {type:'select',rows,...} or {type:'mutation',row_count,...}
+      Auth header: x-api-key (supported by optional_auth in localbase.py).
+      Known limitation (verified in source): auth is accepted but not enforced;
+      errors come back as {detail} (FastAPI) or {error:{message}} (select path).
+   ========================================================================== */
+function lbConfigured() { return !!(cfg.lb.url && cfg.lb.project); }
+function lbBase() { return String(cfg.lb.url || '').trim().replace(/\/+$/, ''); }
+
+function setLbStatus(status, detail) {
+  state.lb.status = status;
+  state.lb.lastCheck = new Date();
+  renderPill('pillLB',
+    status === 'online' ? ['ok', 'LocalBase'] :
+    status === 'checking' ? ['warn', 'LocalBase'] :
+    status === 'notconfigured' ? ['idle', 'LocalBase'] : ['err', 'LocalBase']);
+  const row = $('#hwLB');
+  if (row) {
+    const map = { online: ['ok', 'online'], error: ['err', 'error'], checking: ['warn', 'checking…'], notconfigured: ['idle', 'not configured'] };
+    const m = map[status] || ['idle', 'unknown'];
+    row.className = 'tag ' + m[0]; row.textContent = m[1];
+    $('#hwLBDesc').textContent = detail ||
+      (status === 'online' ? cfg.lb.project + ' · ' + (state.lb.latency != null ? Math.round(state.lb.latency) + ' ms' : '') :
+       status === 'notconfigured' ? 'Not configured' : 'Connection failed');
+  }
+}
+
+async function lbFetch(path, opts, timeoutMs) {
+  const o = opts || {};
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), timeoutMs || 10000);
+  const started = performance.now();
+  try {
+    const headers = Object.assign({ 'Content-Type': 'application/json' }, o.headers || {});
+    if (cfg.lb.key) headers['x-api-key'] = cfg.lb.key;
+    const res = await fetch(lbBase() + path, {
+      method: o.method || 'GET',
+      headers,
+      body: o.body != null ? JSON.stringify(o.body) : undefined,
+      signal: ctl.signal
+    });
+    const latency = performance.now() - started;
+    let json = null;
+    try { json = await res.json(); } catch (e) { /* non-JSON */ }
+    if (!res.ok) {
+      const msg = (json && json.error && json.error.message) ||
+                  (json && json.detail) || ('HTTP ' + res.status + ' ' + res.statusText);
+      const err = new Error(msg); err.status = res.status; err.latency = latency; throw err;
+    }
+    return { json, latency };
+  } finally { clearTimeout(t); }
+}
+
+async function lbHealth() {
+  const { json, latency } = await lbFetch('/api/health', {}, 8000);
+  if (!json || json.success !== true) throw new Error('Unexpected /api/health response');
+  return { version: json.version, latency };
+}
+async function lbListTables() {
+  const { json } = await lbFetch('/api/project/' + encodeURIComponent(cfg.lb.project) + '/tables', {}, 10000);
+  if (!json || json.success !== true) throw new Error('Unexpected tables response');
+  return json.data || [];
+}
+/** filters: {col: value | {op: value}} */
+async function lbSelect(table, q) {
+  const p = new URLSearchParams();
+  p.set('limit', String(q && q.limit != null ? q.limit : 50));
+  p.set('offset', String(q && q.offset != null ? q.offset : 0));
+  if (q && q.sort) { p.set('sort', q.sort); p.set('order', q.order || 'asc'); }
+  if (q && q.filters) {
+    Object.entries(q.filters).forEach(([col, spec]) => {
+      if (spec && typeof spec === 'object') {
+        Object.entries(spec).forEach(([op, v]) => p.set('filter[' + col + '][' + op + ']', String(v)));
+      } else p.set(col, String(spec));
+    });
+  }
+  const { json } = await lbFetch('/api/project/' + encodeURIComponent(cfg.lb.project) +
+    '/table/' + encodeURIComponent(table) + '?' + p.toString(), {}, 12000);
+  if (!json || json.success !== true) throw new Error((json && json.error && json.error.message) || 'Select failed');
+  return { rows: json.data || [], count: json.count || 0 };
+}
+async function lbInsert(table, data) {
+  const { json } = await lbFetch('/api/project/' + encodeURIComponent(cfg.lb.project) +
+    '/table/' + encodeURIComponent(table), { method: 'POST', body: data }, 12000);
+  if (!json || json.success !== true) throw new Error('Insert failed');
+  return json.data;
+}
+async function lbPatch(table, rowid, patch) {
+  const { json } = await lbFetch('/api/project/' + encodeURIComponent(cfg.lb.project) +
+    '/table/' + encodeURIComponent(table) + '/' + encodeURIComponent(rowid),
+    { method: 'PATCH', body: patch }, 12000);
+  if (!json || json.success !== true) throw new Error('Update failed');
+  return json.data;
+}
+/** One SQL statement per call (LocalBase limitation = our atomicity tool). */
+async function lbSql(stmt) {
+  const { json } = await lbFetch('/api/project/' + encodeURIComponent(cfg.lb.project) +
+    '/sql', { method: 'POST', body: { sql: stmt } }, 12000);
+  if (!json || json.success !== true) throw new Error('SQL failed');
+  const d = json.data || {};
+  return { type: d.type, rowCount: d.row_count, lastRowId: d.last_row_id, rows: d.rows || [], columns: d.columns || [] };
+}
+function sqlQuote(s) { return "'" + String(s).replace(/'/g, "''") + "'"; }
+
+/* Connection test: health → project tables → schema check. */
+async function testLbConnection(verbose) {
+  if (!lbConfigured()) {
+    setLbStatus('notconfigured');
+    return { ok: false, msg: 'Set the LocalBase URL and Project ID first.' };
+  }
+  setLbStatus('checking');
+  try {
+    const h = await lbHealth();
+    state.lb.latency = h.latency;
+    let tables = [];
+    let missing = [];
+    try {
+      tables = await lbListTables();
+      const names = tables.map(t => t.name);
+      ['sensor_readings', 'commands', 'command_log', 'ai_analyses', 'device_status', 'greenhouse_config']
+        .forEach(n => { if (!names.includes(n)) missing.push(n); });
+    } catch (e) {
+      return { ok: false, msg: 'Server reachable (v' + esc(h.version) + ', ' + Math.round(h.latency) + ' ms) but project <b>' + esc(cfg.lb.project) + '</b> not found: ' + esc(e.message) };
+    }
+    setLbStatus('online');
+    if (missing.length) {
+      return { ok: false, msg: 'Connected (v' + esc(h.version) + ', ' + Math.round(h.latency) + ' ms), project OK — but missing tables: <b>' + esc(missing.join(', ')) + '</b>. Run the SQL setup queries (see localbase_sql_queries.md).' };
+    }
+    if (verbose) toast('ok', 'LocalBase connected — project and all 6 tables verified.');
+    return { ok: true, msg: 'Connected — LocalBase v' + esc(h.version) + ', ' + Math.round(h.latency) + ' ms latency, all 6 tables present in project "' + esc(cfg.lb.project) + '".' };
+  } catch (e) {
+    setLbStatus('error', e.message);
+    return { ok: false, msg: esc(e.name === 'AbortError' ? 'Connection timed out (is the tunnel running?)' : e.message) };
+  }
+}
+
+/* Load shared config (thresholds) from greenhouse_config when available. */
+async function syncConfigFromCloud() {
+  if (!lbConfigured()) return;
+  try {
+    const { rows } = await lbSelect('greenhouse_config', { limit: 100 });
+    const map = {};
+    rows.forEach(r => { map[r.key] = r.value; });
+    const num = (v, d) => { const n = parseFloat(v); return isFinite(n) ? n : d; };
+    cfg.th.soilMin  = num(map.soil_min_percent, cfg.th.soilMin);
+    cfg.th.soilMax  = num(map.soil_max_percent, cfg.th.soilMax);
+    cfg.th.tempMin  = num(map.temp_min_c, cfg.th.tempMin);
+    cfg.th.tempMax  = num(map.temp_max_c, cfg.th.tempMax);
+    cfg.th.humMin   = num(map.humidity_min_percent, cfg.th.humMin);
+    cfg.th.humMax   = num(map.humidity_max_percent, cfg.th.humMax);
+    cfg.th.lightMin = num(map.light_min_raw, cfg.th.lightMin);
+    cfg.th.ttl      = num(map.command_ttl_minutes, cfg.th.ttl);
+    saveCfg('th'); fillSettingsForm();
+  } catch (e) { /* table missing or offline — local values stay */ }
+}
+async function pushConfigToCloud() {
+  if (!lbConfigured()) return 0;
+  const pairs = [
+    ['soil_min_percent', cfg.th.soilMin], ['soil_max_percent', cfg.th.soilMax],
+    ['temp_min_c', cfg.th.tempMin], ['temp_max_c', cfg.th.tempMax],
+    ['humidity_min_percent', cfg.th.humMin], ['humidity_max_percent', cfg.th.humMax],
+    ['light_min_raw', cfg.th.lightMin], ['command_ttl_minutes', cfg.th.ttl]
+  ];
+  let n = 0;
+  for (const [k, v] of pairs) {
+    try {
+      await lbSql('INSERT OR REPLACE INTO greenhouse_config (key, value, updated_at) VALUES (' +
+        sqlQuote(k) + ', ' + sqlQuote(String(v)) + ", strftime('%Y-%m-%dT%H:%M:%fZ','now'))");
+      n++;
+    } catch (e) { /* non-fatal */ }
+  }
+  return n;
+}
+
+/* ==========================================================================
+   5. Web Serial engine (Arduino Uno link)
+   ========================================================================== */
+function serialSupported() { return typeof navigator !== 'undefined' && !!navigator.serial; }
+function secureEnough() {
+  return window.isSecureContext || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+}
+
+function serialLog(line, cls) {
+  const box = $('#serialLog'); if (!box) return;
+  const div = document.createElement('div');
+  if (cls) div.className = 'ln-' + cls;
+  div.textContent = '[' + new Date().toLocaleTimeString([], { hour12: false }) + '] ' + line;
+  box.appendChild(div);
+  while (box.childNodes.length > 150) box.removeChild(box.firstChild);
+  box.scrollTop = box.scrollHeight;
+}
+
+function setSerialStatus(cls, text, desc) {
+  renderPill('pillSerial', cls === 'ok' ? ['ok', 'Arduino'] : cls === 'err' ? ['err', 'Arduino'] : ['idle', 'Arduino']);
+  const row = $('#hwArduino');
+  if (row) {
+    row.className = 'tag ' + (cls === 'ok' ? 'ok' : cls === 'err' ? 'err' : 'idle');
+    row.textContent = cls === 'ok' ? 'connected' : cls === 'err' ? 'error' : 'offline';
+    if (desc != null) $('#hwArduinoDesc').textContent = desc;
+  }
+  $('#serialStatusLine').textContent = text;
+}
+
+async function connectSerial(reusePort) {
+  if (!serialSupported()) {
+    setSerialStatus('err', 'Web Serial unavailable');
+    $('#serialInfo').textContent = 'This browser does not expose the Web Serial API. Use Chrome, Edge or Opera on desktop, served over HTTPS (your tunnel) or http://localhost.';
+    toast('err', 'Web Serial is not available in this browser.');
+    return;
+  }
+  if (state.serial.connecting || state.serial.connected) return;
+  state.serial.connecting = true;
+  const btn = $('#serialConnectBtn');
+  btn.disabled = true;
+  try {
+    let port = reusePort || null;
+    if (!port) {
+      try {
+        port = await navigator.serial.requestPort();   // user gesture → picker
+      } catch (e) {
+        if (e && e.name === 'NotFoundError') {
+          toast('warn', 'No serial port selected.');
+        } else {
+          toast('err', 'Serial access denied or failed: ' + (e && e.message ? e.message : e));
+        }
+        return;
+      }
+    }
+    const baud = parseInt($('#serialBaud').value, 10) || 9600;
+    await port.open({ baudRate: baud });
+    state.serial.port = port;
+    state.serial.baud = baud;
+    state.serial.connected = true;
+    state.role = 'gateway';
+    setSerialStatus('ok', 'Connected @ ' + baud + ' baud', 'Web Serial · ' + baud + ' baud · reading JSON telemetry');
+    $('#serialInfo').textContent = 'Port open at ' + baud + ' baud. Telemetry is parsed line-by-line; malformed lines are ignored safely.';
+    btn.innerHTML = ico('power') + 'Disconnect';
+    btn.classList.remove('primary');
+    toast('ok', 'Arduino connected via Web Serial at ' + baud + ' baud.');
+    serialLog('— serial port opened at ' + baud + ' baud —', 'sys');
+    renderPill('pillGateway', ['ok', 'Gateway']);
+    updateRoleUi();
+    startReaderLoop(port);
+    startWriter(port);
+  } catch (e) {
+    state.serial.connected = false;
+    setSerialStatus('err', 'Connection failed', String(e && e.message ? e.message : e));
+    serialLog('ERROR opening port: ' + (e && e.message ? e.message : e), 'err');
+    toast('err', 'Could not open the serial port: ' + (e && e.message ? e.message : e));
+  } finally {
+    state.serial.connecting = false;
+    btn.disabled = false;
+  }
+}
+
+async function startReaderLoop(port) {
+  const decoder = new TextDecoder();
+  let buffer = '';
+  while (port.readable && state.serial.port === port) {
+    const reader = port.readable.getReader();
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let idx;
+        while ((idx = buffer.indexOf('\n')) >= 0) {
+          const line = buffer.slice(0, idx).trim();
+          buffer = buffer.slice(idx + 1);
+          if (line) dispatchLine(line);
+        }
+        if (buffer.length > 4096) buffer = '';  // runaway garbage guard
+      }
+    } catch (e) {
+      if (state.serial.port === port) {
+        serialLog('read error: ' + (e && e.message ? e.message : e), 'err');
+        break;
+      }
+    } finally {
+      try { reader.releaseLock(); } catch (e) {}
+    }
+  }
+  if (state.serial.port === port) handleSerialLoss('stream ended');
+}
+
+async function startWriter(port) {
+  try {
+    state.serial._writer = port.writable.getWriter();
+    state.serial._encoder = new TextEncoder();
+  } catch (e) {
+    serialLog('writer error: ' + (e && e.message ? e.message : e), 'err');
+  }
+}
+
+async function serialWrite(text) {
+  if (!state.serial.connected || !state.serial._writer) throw new Error('serial not connected');
+  await state.serial._writer.write(state.serial._encoder.encode(text + '\n'));
+}
+
+/** Send a command and wait for the Arduino's ACK (maxWait ms). */
+function sendWithAck(cmd, maxWait) {
+  const norm = normalizeCommand(cmd);
+  return new Promise((resolve, reject) => {
+    const entry = { resolve, reject };
+    entry.timer = setTimeout(() => {
+      state.pendingAcks.delete(norm);
+      reject(new Error('no ACK from Arduino within ' + (maxWait || 4000) + ' ms'));
+    }, maxWait || 4000);
+    state.pendingAcks.set(norm, entry);
+    serialWrite(norm).catch(e => {
+      clearTimeout(entry.timer);
+      state.pendingAcks.delete(norm);
+      reject(e);
+    });
+  });
+}
+
+function dispatchLine(line) {
+  serialLog(line);
+  if (line.startsWith('{')) {
+    let j = null;
+    try { j = JSON.parse(line); } catch (e) { j = null; }
+    if (j && (j.soil_moisture !== undefined || j.temperature !== undefined || j.firmware !== undefined)) {
+      if (j.firmware !== undefined) { serialLog('device: ' + line, 'sys'); return; }
+      handleSensorJson(j);
+    } else {
+      state.serial.errors++;
+      serialLog('(malformed JSON ignored)', 'err');
+    }
+    return;
+  }
+  if (line.startsWith('ACK')) {
+    const norm = line.slice(3).trim().toLowerCase().replace(/\s+/g, ' ');
+    const entry = state.pendingAcks.get(norm);
+    if (entry) {
+      clearTimeout(entry.timer);
+      state.pendingAcks.delete(norm);
+      entry.resolve(true);
+    }
+    return;
+  }
+  if (line.startsWith('ERR')) {
+    const body = line.slice(3).trim();
+    const norm = body.split(':')[0].trim().toLowerCase().replace(/\s+/g, ' ');
+    const entry = state.pendingAcks.get(norm) || state.pendingAcks.get(body.split(':')[0].trim());
+    if (entry) {
+      clearTimeout(entry.timer);
+      state.pendingAcks.delete(norm);
+      entry.reject(new Error(body));
+    } else {
+      serialLog('Arduino error: ' + body, 'err');
+    }
+    return;
+  }
+  /* non-JSON, non-ACK line: just visible in the monitor */
+}
+
+/* Arduino JSON line → dashboard state */
+function handleSensorJson(j) {
+  const num = v => { const n = parseFloat(v); return isFinite(n) ? n : null; };
+  const r = {
+    ts: isoNow(),
+    soil: num(j.soil_moisture),
+    temp: num(j.temperature),
+    hum: num(j.humidity),
+    light: num(j.light_intensity),
+    pump: j.pump_status === true || j.pump_status === 1,
+    led: j.led_status === true || j.led_status === 1,
+    pwm: Math.round(num(j.led_brightness) || 0),
+    src: 'gateway'
+  };
+  state.latest = r;
+  state.readings.push(r);
+  while (state.readings.length > 1500) state.readings.shift();
+  if (cfg.lb.publish && lbConfigured()) state.flushBuf.push(r);
+  updateSensorCards(r);
+  updateHardwareState();
+  appendLivePoints(r);
+}
+
+async function handleSerialLoss(reason) {
+  state.serial.connected = false;
+  state.serial.port = null;
+  state.serial._writer = null;
+  state.role = lbConfigured() ? 'viewer' : 'viewer';
+  try { if (state.serial._writer) { state.serial._writer.releaseLock(); } } catch (e) {}
+  state.serial._writer = null;
+  setSerialStatus('idle', 'Disconnected', 'Lost connection — ' + reason);
+  serialLog('— serial port closed (' + reason + ') —', 'sys');
+  renderPill('pillGateway', ['idle', 'Gateway']);
+  updateRoleUi();
+  toast('warn', 'Arduino disconnected (' + reason + '). Press "Connect Arduino" to reconnect.');
+  failMyPendingAcks('Arduino disconnected');
+}
+function failMyPendingAcks(msg) {
+  state.pendingAcks.forEach(entry => {
+    clearTimeout(entry.timer);
+    entry.reject(new Error(msg));
+  });
+  state.pendingAcks.clear();
+}
+if (serialSupported()) {
+  navigator.serial.addEventListener('disconnect', e => {
+    if (state.serial.port && e.target === state.serial.port) handleSerialLoss('device unplugged');
+  });
+}
+
+/* ==========================================================================
+   6. Command engine — validation, queueing, atomic claim, execution, audit
+   ========================================================================== */
+const COMMAND_RE = /^(pump (?:on|off)|led (?:on|off|\d{1,3}))$/;
+function normalizeCommand(raw) {
+  const norm = String(raw || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const m = norm.match(COMMAND_RE);
+  if (!m) throw new Error('Invalid command. Allowed: pump on · pump off · led on · led off · led <0-255>');
+  if (norm.startsWith('led ')) {
+    const n = norm.slice(4);
+    if (n !== 'on' && n !== 'off') {
+      const v = parseInt(n, 10);
+      if (!isFinite(v) || v < 0 || v > 255) throw new Error('LED PWM value must be between 0 and 255.');
+    }
+  }
+  return norm;
+}
+function addHistory(entry) {
+  state.history.unshift(Object.assign({ ts: isoNow() }, entry));
+  if (state.history.length > 120) state.history.pop();
+  renderHistory();
+}
+function updateHistoryByUid(uidv, patch) {
+  const h = state.history.find(x => x.uid === uidv);
+  if (h) Object.assign(h, patch);
+  renderHistory();
+}
+
+/**
+ * Submit a command. Path A: through the LocalBase queue (remote + local, audited).
+ * Path B (no LocalBase, this tab is the gateway): direct serial send.
+ */
+async function submitCommand(rawText, source, issuedBy) {
+  let norm;
+  try { norm = normalizeCommand(rawText); }
+  catch (e) { toast('err', e.message); addHistory({ cmd: String(rawText), source: source || 'dashboard', status: 'failed', msg: e.message }); return null; }
+
+  if (lbConfigured() && state.lb.status === 'online') {
+    try {
+      // duplicate-pending guard: identical command already waiting
+      const { rows } = await lbSelect('commands', { filters: { status: 'pending' }, limit: 50 });
+      if (rows.some(r => r.command === norm)) {
+        toast('warn', '"' + norm + '" is already pending — not queued twice.');
+        return null;
+      }
+      const uidv = uid();
+      await lbInsert('commands', {
+        uid: uidv, command: norm, status: 'pending',
+        source: source || 'dashboard', issued_by: issuedBy || 'this-browser', created_at: isoNow()
+      });
+      state.seenCmdUid.add(uidv);
+      addHistory({ cmd: norm, source: source || 'dashboard', status: 'pending', msg: 'queued in LocalBase', uid: uidv });
+      toast('info', 'Command queued (' + norm + ').');
+      if (state.role === 'gateway' && state.serial.connected) processQueue();  // immediate pickup
+      return uidv;
+    } catch (e) {
+      toast('err', 'Queue failed: ' + e.message);
+      addHistory({ cmd: norm, source: source || 'dashboard', status: 'failed', msg: 'LocalBase error: ' + e.message });
+      return null;
+    }
+  }
+
+  if (state.role === 'gateway' && state.serial.connected) {
+    addHistory({ cmd: norm, source: source || 'dashboard', status: 'sending', msg: 'sending directly over Web Serial (LocalBase unavailable)' });
+    try {
+      await sendWithAck(norm, 4000);
+      addHistory({ cmd: norm, source: source || 'dashboard', status: 'executed', msg: 'acknowledged by Arduino' });
+      toast('ok', 'Arduino confirmed: ' + norm);
+    } catch (e) {
+      addHistory({ cmd: norm, source: source || 'dashboard', status: 'failed', msg: e.message });
+      toast('err', 'Command failed: ' + e.message);
+    }
+    return null;
+  }
+
+  toast('err', 'No execution path: connect the Arduino here or bring LocalBase online.');
+  addHistory({ cmd: norm, source: source || 'dashboard', status: 'failed', msg: 'no gateway (no serial, no LocalBase)' });
+  return null;
+}
+
+/**
+ * Gateway queue poller. Claims each pending command with ONE guarded SQL
+ * statement — row_count===1 means we own it (duplicate-execution guard).
+ * 'executed' is written only after the Arduino ACKs the command.
+ */
+async function processQueue() {
+  if (!lbConfigured() || state.lb.status !== 'online') return;
+  if (state.role !== 'gateway' || !state.serial.connected) return;
+  if (state.queueInFlight) return;
+  state.queueInFlight = true;
+  try {
+    const { rows } = await lbSelect('commands', { filters: { status: 'pending' }, sort: 'created_at', order: 'asc', limit: 5 });
+    for (const row of rows) {
+      if (state.seenCmdUid.has(row.uid)) continue;
+      state.seenCmdUid.add(row.uid);
+      let norm;
+      try { norm = normalizeCommand(row.command); }
+      catch (e) {
+        await lbSql("UPDATE commands SET status='failed', error=" + sqlQuote('rejected: ' + e.message) +
+          ", finished_at=" + sqlQuote(isoNow()) + " WHERE id=" + parseInt(row.id, 10) + " AND status='pending'");
+        addHistory({ cmd: row.command, source: row.source, status: 'failed', msg: 'rejected: ' + e.message, uid: row.uid });
+        continue;
+      }
+      // TTL expiry
+      const created = new Date(row.created_at).getTime();
+      if (isFinite(created) && Date.now() - created > cfg.th.ttl * 60000) {
+        await lbSql("UPDATE commands SET status='expired', error='expired before execution', finished_at=" +
+          sqlQuote(isoNow()) + " WHERE id=" + parseInt(row.id, 10) + " AND status='pending'");
+        addHistory({ cmd: norm, source: row.source, status: 'expired', msg: 'TTL (' + cfg.th.ttl + ' min) exceeded', uid: row.uid });
+        continue;
+      }
+      // atomic claim
+      const claim = await lbSql("UPDATE commands SET status='claimed', gateway_id=" + sqlQuote(gatewayId) +
+        ', claimed_at=' + sqlQuote(isoNow()) + " WHERE id=" + parseInt(row.id, 10) + " AND status='pending'");
+      if (!claim || claim.rowCount !== 1) continue;   // someone else claimed / state moved on
+      addHistory({ cmd: norm, source: row.source, status: 'sending', msg: 'claimed by this gateway, sending…', uid: row.uid });
+      try {
+        await lbPatch('commands', row.id, { status: 'sent', sent_at: isoNow() });
+        await sendWithAck(norm, 4500);
+        const result = 'acknowledged by Arduino';
+        await lbPatch('commands', row.id, { status: 'executed', finished_at: isoNow(), result, gateway_id: gatewayId });
+        await lbInsert('command_log', {
+          command_uid: row.uid, command: norm, status: 'executed', source: row.source,
+          issued_by: row.issued_by, gateway_id: gatewayId, created_at: row.created_at,
+          finished_at: isoNow(), result
+        });
+        updateHistoryByUid(row.uid, { status: 'executed', msg: result });
+        toast('ok', 'Executed: ' + norm);
+      } catch (e) {
+        const errMsg = String(e.message || e).slice(0, 240);
+        try {
+          await lbPatch('commands', row.id, { status: 'failed', error: errMsg, finished_at: isoNow(), gateway_id: gatewayId });
+          await lbInsert('command_log', {
+            command_uid: row.uid, command: norm, status: 'failed', source: row.source,
+            issued_by: row.issued_by, gateway_id: gatewayId, created_at: row.created_at,
+            finished_at: isoNow(), error: errMsg
+          });
+        } catch (e2) { /* audit best-effort */ }
+        updateHistoryByUid(row.uid, { status: 'failed', msg: errMsg });
+        toast('err', 'Command failed: ' + norm + ' — ' + errMsg);
+      }
+    }
+  } catch (e) {
+    /* transient LB error — next poll retries */
+  } finally {
+    state.queueInFlight = false;
+  }
+}
+
+/** Any online dashboard sweeps stale pending commands to 'expired'. */
+async function expireSweep() {
+  if (!lbConfigured() || state.lb.status !== 'online') return;
+  try {
+    const cutoff = new Date(Date.now() - cfg.th.ttl * 60000).toISOString();
+    await lbSql("UPDATE commands SET status='expired', error='expired: gateway did not pick up the command in time', finished_at=" +
+      sqlQuote(isoNow()) + " WHERE status='pending' AND created_at < " + sqlQuote(cutoff));
+  } catch (e) { /* non-fatal */ }
+}
+
+/* ==========================================================================
+   7. Gateway publishing (readings + heartbeat) & remote viewer polling
+   ========================================================================== */
+async function flushReadings() {
+  if (!state.flushBuf.length) return;
+  if (!cfg.lb.publish || !lbConfigured() || state.lb.status !== 'online') return;
+  const batch = state.flushBuf.splice(0, 20);
+  try {
+    await lbInsert('sensor_readings', batch.map(r => ({
+      ts: r.ts,
+      soil_moisture: r.soil, temperature: r.temp, humidity: r.hum,
+      light_intensity: r.light == null ? null : Math.round(r.light),
+      pump_status: r.pump ? 1 : 0, led_status: r.led ? 1 : 0,
+      led_brightness: r.pwm, source: 'gateway'
+    })));
+  } catch (e) {
+    state.flushBuf = batch.concat(state.flushBuf).slice(0, 200);  // retry later, bounded
+    if (state.lb.status === 'online') setLbStatus('error', 'Insert failed: ' + e.message);
+  }
+}
+
+async function sendHeartbeat() {
+  if (!lbConfigured() || state.lb.status !== 'online') return;
+  const last = state.latest;
+  try {
+    await lbSql('INSERT OR REPLACE INTO device_status (gateway_id, last_seen, serial_connected, pump_status, led_status, led_brightness, firmware, client_version) VALUES (' +
+      sqlQuote(gatewayId) + ', ' + sqlQuote(isoNow()) + ', 1, ' +
+      (last && last.pump ? 1 : 0) + ', ' + (last && last.led ? 1 : 0) + ', ' + (last ? last.pwm : 0) +
+      ", 'greenhouse-1.0', '1.0.0')");
+  } catch (e) { /* non-fatal */ }
+}
+
+async function pollRemoteLatest() {
+  if (!lbConfigured()) return;
+  try {
+    const { rows } = await lbSelect('sensor_readings', { sort: 'ts', order: 'desc', limit: 1 });
+    if (rows.length) {
+      const r = rows[0];
+      const reading = {
+        ts: r.ts, soil: r.soil_moisture, temp: r.temperature, hum: r.humidity,
+        light: r.light_intensity, pump: !!r.pump_status, led: !!r.led_status,
+        pwm: r.led_brightness || 0, src: 'cloud'
+      };
+      const isNew = !state.latest || new Date(reading.ts) > new Date(state.latest.ts);
+      if (isNew) {
+        state.latest = reading;
+        state.readings.push(reading);
+        while (state.readings.length > 1500) state.readings.shift();
+        updateSensorCards(reading);
+        updateHardwareState();
+        appendLivePoints(reading);
+      }
+    }
+    const ds = await lbSelect('device_status', { sort: 'last_seen', order: 'desc', limit: 1 });
+    if (ds.rows.length) {
+      state.deviceStatus = ds.rows[0];
+      const fresh = Date.now() - new Date(state.deviceStatus.last_seen).getTime() < 45000;
+      if (state.role !== 'gateway') {
+        renderPill('pillGateway', fresh ? ['ok', 'Gateway'] : ['err', 'Gateway']);
+        const row = $('#hwGateway');
+        if (row) {
+          row.className = 'tag ' + (fresh ? 'ok' : 'err');
+          row.textContent = fresh ? 'online' : 'offline';
+          $('#hwGatewayDesc').textContent = 'gateway ' + state.deviceStatus.gateway_id +
+            ' · last seen ' + ago(state.deviceStatus.last_seen) + (state.deviceStatus.firmware ? ' · fw ' + state.deviceStatus.firmware : '');
+        }
+      }
+      updateHardwareState();
+    }
+  } catch (e) {
+    if (state.lb.status === 'online') setLbStatus('error', 'Poll failed: ' + e.message);
+  }
+}
+
+/* Remote watcher: my queued commands' status transitions (for viewers). */
+const remoteStatusCache = new Map();
+async function pollRemoteCommands() {
+  if (!lbConfigured() || state.lb.status !== 'online') return;
+  try {
+    const { rows } = await lbSelect('commands', { sort: 'created_at', order: 'desc', limit: 25 });
+    rows.forEach(r => {
+      const prev = remoteStatusCache.get(r.uid);
+      if (prev && prev !== r.status) {
+        updateHistoryByUid(r.uid, { status: r.status, msg: r.result || r.error || '' });
+        if (r.status === 'executed') toast('ok', 'Remote command executed: ' + r.command);
+        if (r.status === 'failed') toast('err', 'Remote command failed: ' + r.command);
+        if (r.status === 'expired') toast('warn', 'Remote command expired: ' + r.command);
+      }
+      remoteStatusCache.set(r.uid, r.status);
+    });
+    updateHardwareState();
+  } catch (e) { /* non-fatal */ }
+}
+
+/* ==========================================================================
+   8. Master tick — all periodic duties on one clock
+   ========================================================================== */
+const tickAcc = { flush: 0, beat: 0, queue: 0, remote: 0, sweep: 0, health: 0, chart: 0 };
+function masterTick() {
+  updateAgoLabels();
+  const isGateway = state.role === 'gateway';
+  if (isGateway) {
+    tickAcc.flush += 1; tickAcc.beat += 1; tickAcc.queue += 1;
+    if (tickAcc.queue >= 3) { tickAcc.queue = 0; processQueue(); }
+    if (tickAcc.flush >= 10) { tickAcc.flush = 0; flushReadings(); }
+    if (tickAcc.beat >= 15) { tickAcc.beat = 0; sendHeartbeat(); }
+  } else {
+    tickAcc.remote += 1;
+    if (tickAcc.remote >= Math.max(3, Math.round(cfg.lb.sync))) {
+      tickAcc.remote = 0; pollRemoteLatest(); pollRemoteCommands();
+    }
+  }
+  tickAcc.sweep += 1;
+  if (tickAcc.sweep >= 60) { tickAcc.sweep = 0; expireSweep(); }
+  tickAcc.health += 1;
+  if (tickAcc.health >= 60) { tickAcc.health = 0; backgroundLbCheck(); }
+  tickAcc.chart += 1;
+  if (tickAcc.chart >= 30) { tickAcc.chart = 0; if (!document.hidden) refreshCharts(true); }
+  aiAutoTick();
+}
+async function backgroundLbCheck() {
+  if (!lbConfigured()) return;
+  try {
+    const h = await lbHealth();
+    state.lb.latency = h.latency;
+    if (state.lb.status !== 'online') setLbStatus('online');
+    else setLbStatus('online');
+  } catch (e) {
+    if (state.lb.status === 'online') { setLbStatus('error', 'Health check failed: ' + e.message); toast('warn', 'LocalBase connection lost.'); }
+  }
+}
+
+/* ==========================================================================
+   9. Theme, navigation, header pills, role UI
+   ========================================================================== */
+function applyTheme() {
+  document.documentElement.setAttribute('data-theme', cfg.pref.theme);
+  $('#themeIcoMoon').style.display = cfg.pref.theme === 'dark' ? '' : 'none';
+  $('#themeIcoSun').style.display = cfg.pref.theme === 'dark' ? 'none' : '';
+  rebuildChartTheme();
+}
+function renderPill(id, pair) {
+  const el = document.getElementById(id); if (!el) return;
+  el.className = 'pill ' + pair[0];
+  const txt = el.querySelector('.pill-text');
+  if (txt) txt.textContent = pair[1];
+}
+function updateRoleUi() {
+  $('#roleEl').textContent = state.role === 'gateway' ? 'Gateway (Arduino connected here)' : 'Remote viewer';
+  $('#gatewayIdFoot').textContent = gatewayId;
+  $('#gatewayIdEl').textContent = gatewayId;
+  const path = [];
+  if (state.role === 'gateway' && state.serial.connected) path.push('Web Serial → Arduino');
+  if (lbConfigured() && state.lb.status === 'online') path.push('LocalBase queue');
+  $('#ctrlPath').textContent = 'execution path: ' + (path.length ? path.join(' + ') : 'none available');
+  const notice = $('#ctrlNotice');
+  if (state.role === 'gateway' && state.serial.connected) {
+    notice.innerHTML = '<div class="callout ok">' + ico('check') + '<div><b>Gateway active.</b> Commands queue through LocalBase and are claimed atomically by this session, then confirmed by the Arduino before being marked executed.</div></div>';
+  } else if (lbConfigured() && state.lb.status === 'online') {
+    notice.innerHTML = '<div class="callout info">' + ico('info') + '<div><b>Remote mode.</b> Commands are queued in LocalBase and executed by the connected gateway computer. Keep its browser tab open.</div></div>';
+  } else {
+    notice.innerHTML = '<div class="callout warn">' + ico('alert') + '<div><b>No execution path.</b> Connect the Arduino here (Controls tab) or configure + connect LocalBase, so a gateway session can pick up commands.</div></div>';
+  }
+}
+function refreshLbUi() {
+  const tag = $('#lbStateTag');
+  if (!lbConfigured()) { tag.className = 'tag idle'; tag.textContent = 'not configured'; }
+  else { tag.className = 'tag ' + (state.lb.status === 'online' ? 'ok' : state.lb.status === 'error' ? 'err' : 'idle'); tag.textContent = state.lb.status === 'online' ? 'connected' : state.lb.status; }
+}
+function refreshAiChips() {
+  const hasKey = !!cfg.ai.key, hasModel = !!cfg.ai.model;
+  const pc = $('#aiProviderChip'), mc = $('#aiModelChip'), st = $('#aiStateTag');
+  pc.className = 'tag ' + (cfg.ai.provider === 'groq' ? 'info' : 'ok');
+  pc.textContent = cfg.ai.provider;
+  mc.className = 'tag ' + (hasModel ? 'idle' : 'warn');
+  mc.textContent = hasModel ? cfg.ai.model : 'no model';
+  st.className = 'tag ' + (hasKey && hasModel ? 'ok' : 'idle');
+  st.textContent = hasKey ? (hasModel ? 'ready' : 'missing model') : 'not configured';
+  renderPill('pillAI', hasKey && hasModel ? ['ok', 'AI'] : ['idle', 'AI']);
+  const row = $('#hwAI');
+  if (row) {
+    row.className = 'tag ' + (hasKey && hasModel ? 'ok' : 'idle');
+    row.textContent = hasKey && hasModel ? 'ready' : 'not configured';
+    $('#hwAIDesc').textContent = hasKey && hasModel ? cfg.ai.provider + ' · ' + cfg.ai.model : 'Not configured';
+  }
+  const mode = $('#aiModeChip'); if (mode) { mode.className = 'tag ' + (cfg.ai.mode === 'assisted' ? 'warn' : 'info'); mode.textContent = cfg.ai.mode; }
+  const statusLine = $('#aiStatus');
+  if (statusLine) statusLine.textContent = cfg.ai.mode === 'assisted'
+    ? 'Assisted mode: the AI may propose allow-listed commands — every one requires your explicit approval.'
+    : 'Monitor mode: analysis only — the AI cannot send commands in this mode.';
+  const seg = $('#aiSuggestSection'); if (seg) seg.style.display = cfg.ai.mode === 'assisted' ? '' : 'none';
+}
+function updateAgoLabels() {
+  const l = state.latest;
+  ['soil', 'temp', 'hum', 'light'].forEach(k => {
+    const el = $('#upd-' + k); if (el && l) el.textContent = ago(l.ts) + (l.src === 'cloud' ? ' · cloud' : '');
+  });
+  $('#hwUpdated').textContent = l ? 'updated ' + ago(l.ts) : '—';
+  if (cfg.ai.enabled && cfg.ai.key && cfg.ai.model) {
+    const left = Math.max(0, Math.round((state.ai.nextRun - Date.now()) / 1000));
+    $('#aiNextRun').textContent = 'auto: next in ' + (left > 90 ? Math.round(left / 60) + 'm ' + (left % 60) + 's' : left + 's');
+  } else $('#aiNextRun').textContent = 'auto: off';
+}
+const VIEW_TITLES = {
+  dashboard: 'Dashboard <span>· live overview</span>',
+  ai: 'AI Insights <span>· monitoring &amp; advisory</span>',
+  controls: 'Controls <span>· hardware &amp; commands</span>',
+  data: 'Data &amp; History <span>· LocalBase records</span>',
+  settings: 'Settings <span>· connections &amp; rules</span>'
+};
+function showView(name) {
+  $$('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
+  $$('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.view === name));
+  $('#pageTitle').innerHTML = VIEW_TITLES[name] || '';
+  history.replaceState(null, '', '#' + name);
+  if (name === 'dashboard') refreshCharts(true);
+  if (name === 'data') refreshData();
+  if (name === 'ai') refreshAiHistory();
+}
+
+/* ==========================================================================
+   1
+
+[OpenLlama: document truncated for length]
